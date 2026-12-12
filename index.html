@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>FloraForge 3D — Parametric Flower Studio</title>
+  <script src="./jszip.min.js"></script>
   <style>
     :root {
       --bg: #111215;
@@ -285,7 +286,59 @@
     .drawer-body {
       padding: 12px 12px 4px 12px;
     }
-    select { max-width: 140px; text-overflow: ellipsis; }
+
+    select {
+      max-width: 140px;
+      text-overflow: ellipsis;
+    }
+
+    /* Smooth UI Transitions & Living Micro-Animations */
+    .pill-btn,
+    button {
+      transition: transform 0.14s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .pill-btn:active,
+    button:active {
+      transform: scale(0.96);
+    }
+
+    .drawer-body {
+      animation: fadeSlideDown 0.2s ease-out;
+    }
+
+    @keyframes fadeSlideDown {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .export-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 8px;
+    }
+
+    .stl-btn {
+      padding: 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .stl-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
   </style>
   <script src="./three.min.js"></script>
 </head>
@@ -406,13 +459,22 @@
     </div>
 
     <div class="footer">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:11px;color:#9ca3af;">
+        <span>🌬️ Gentle Breeze Animation</span>
+        <input type="checkbox" id="chkBreeze" checked style="accent-color:#ff4d79;cursor:pointer;" />
+      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
         <button id="saveRecipeBtn" class="pill-btn" style="padding:7px;font-size:11px;">💾 Save Recipe</button>
         <button id="loadRecipeBtn" class="pill-btn" style="padding:7px;font-size:11px;">📂 Load Recipe</button>
       </div>
       <input type="file" id="recipeFileInput" accept=".json" style="display:none;" />
-      <button id="exportBtn">⬇ Export Print-Ready .STL</button>
+      <div class="export-grid">
+        <button id="export3mfBtn">🎨 Export .3MF</button>
+        <button id="exportBtn" class="stl-btn">⬇ .STL</button>
+      </div>
     </div>
+
 
 
   </div>
@@ -636,6 +698,7 @@
       params.spreadAngle = Math.floor(35 + Math.random() * 55);
       params.spiralAngle = +(130 + Math.random() * 15).toFixed(1);
       syncUI();
+      popScale = 0.86;
     };
     presetGrid.appendChild(rndBtn);
 
@@ -739,7 +802,6 @@
       return solidifySurface(plane, params.thickness);
     }
 
-
     function solidifySurface(surface, thickness) {
       const segX = surface.parameters.widthSegments;
       const segY = surface.parameters.heightSegments;
@@ -751,9 +813,13 @@
 
       for (let i = 0; i < count; i++) {
         const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-        const nx = norm.getX(i) * 0.35 * (thickness / 2);
-        const ny = norm.getY(i) * 0.35 * (thickness / 2);
-        const nz = (norm.getZ(i) * 0.65 + (norm.getZ(i) >= 0 ? 0.35 : -0.35)) * (thickness / 2);
+        const rowV = Math.floor(i / stride) / segY;
+        const edgePinch = 0.45 + 0.55 * Math.sin(rowV * Math.PI);
+        const halfThick = (thickness / 2) * edgePinch;
+
+        const nx = norm.getX(i) * halfThick;
+        const ny = norm.getY(i) * halfThick;
+        const nz = norm.getZ(i) * halfThick;
 
         verts[i * 3] = px + nx;
         verts[i * 3 + 1] = py + ny;
@@ -769,15 +835,21 @@
       }
 
       const addQuad = (p1, p2, p3, p4) => indices.push(p1, p2, p4, p2, p3, p4);
+
       for (let x = 0; x < segX; x++) {
+        // Row 0 is top edge (+Y) -> outward normal faces +Y
         addQuad(x, x + 1, x + 1 + count, x + count);
-        const topRow = segY * stride;
-        addQuad(topRow + x + 1, topRow + x, topRow + x + count, topRow + x + 1 + count);
+        // Row segY is bottom edge (-Y) -> outward normal faces -Y
+        const botRow = segY * stride;
+        addQuad(botRow + x + 1, botRow + x, botRow + x + count, botRow + x + 1 + count);
       }
+
       for (let y = 0; y < segY; y++) {
         const left = y * stride, nextLeft = (y + 1) * stride;
         const right = left + segX, nextRight = nextLeft + segX;
+        // Left edge (x = 0) -> outward normal faces -X
         addQuad(nextLeft, left, left + count, nextLeft + count);
+        // Right edge (x = segX) -> outward normal faces +X
         addQuad(right, nextRight, nextRight + count, right + count);
       }
 
@@ -787,19 +859,36 @@
       geo.computeVertexNormals();
       return geo;
     }
+
+
     function addFlowerCenter(group, centerMaterial) {
       if (params.centerStyle === 'none') return;
 
       const baseY = params.thickness * 1.8;
 
       if (params.centerStyle === 'seeds') {
-        const domeGeo = new THREE.SphereGeometry(params.centerSize, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55);
-        domeGeo.scale(1, 0.55, 1);
+        // Watertight closed dome using LatheGeometry (bottom-to-top profile = outward normals)
+        const domePts = [];
+        const steps = 12;
+        const maxTheta = Math.PI * 0.55;
+        const rBottom = params.centerSize * Math.sin(maxTheta);
+        const yBottom = params.centerSize * Math.cos(maxTheta) * 0.55;
+
+        domePts.push(new THREE.Vector2(0, yBottom));
+        for (let s = steps; s >= 0; s--) {
+          const th = (s / steps) * maxTheta;
+          domePts.push(new THREE.Vector2(
+            params.centerSize * Math.sin(th),
+            params.centerSize * Math.cos(th) * 0.55
+          ));
+        }
+        const domeGeo = new THREE.LatheGeometry(domePts, 28);
         const domeMesh = new THREE.Mesh(domeGeo, centerMaterial);
         domeMesh.position.y = baseY;
         group.add(domeMesh);
 
-        const seedGeo = new THREE.SphereGeometry(0.65, 8, 8);
+        // Use 12x8 segments with 0.72mm radius so pole rings never collapse at 0.001mm weld tolerance
+        const seedGeo = new THREE.SphereGeometry(0.72, 12, 8);
         const goldenAngle = THREE.MathUtils.degToRad(137.5);
         for (let i = 0; i < params.stamenCount; i++) {
           const fraction = i / params.stamenCount;
@@ -817,9 +906,9 @@
         group.add(new THREE.Mesh(coreGeo, centerMaterial));
 
         const stalkHeight = params.petalLength * 0.42;
-        const stalkGeo = new THREE.CylinderGeometry(0.35, 0.5, stalkHeight, 8);
+        const stalkGeo = new THREE.CylinderGeometry(0.42, 0.55, stalkHeight, 10);
         stalkGeo.translate(0, stalkHeight / 2, 0);
-        const antherGeo = new THREE.SphereGeometry(0.95, 10, 10);
+        const antherGeo = new THREE.SphereGeometry(0.95, 12, 8);
         antherGeo.scale(1.3, 0.75, 0.9);
 
         for (let i = 0; i < params.stamenCount; i++) {
@@ -844,18 +933,41 @@
       }
     }
 
+    function capTubeEnds(tubeGeo, curve, radius, radialSegs) {
+      const pos = tubeGeo.attributes.position;
+      const idx = Array.from(tubeGeo.index.array);
+      const verts = Array.from(pos.array);
+
+      const startPt = curve.getPointAt(0);
+      const startCenterIdx = verts.length / 3;
+      verts.push(startPt.x, startPt.y, startPt.z);
+
+      const endPt = curve.getPointAt(1);
+      const endCenterIdx = verts.length / 3;
+      verts.push(endPt.x, endPt.y, endPt.z);
+
+      const lastRingOffset = (pos.count / (radialSegs + 1) - 1) * (radialSegs + 1);
+      for (let j = 0; j < radialSegs; j++) {
+        idx.push(startCenterIdx, j, j + 1);
+        idx.push(endCenterIdx, lastRingOffset + j + 1, lastRingOffset + j);
+      }
+
+      tubeGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      tubeGeo.setIndex(idx);
+      tubeGeo.computeVertexNormals();
+    }
+
+
     function addStemAndLeaves(group, stemMaterial) {
       const pegHeight = 4.5, pegRadius = 2.05;
       const seed = params.stemSeed || 1.2;
 
       // 1. Top snap-fit peg (clicks into the flower head socket)
-      // Only add top peg if connectors are enabled AND (Head is hidden OR printing parts separately)
       if (params.useConnectors && !params.showHead) {
         const topPegGeo = new THREE.CylinderGeometry(pegRadius * 0.92, pegRadius, pegHeight, 24);
         topPegGeo.translate(0, pegHeight / 2, 0);
         group.add(new THREE.Mesh(topPegGeo, stemMaterial));
       }
-
 
       // 2. Swollen calyx collar + Botanical Sepals tucked under the flower head
       const collarGeo = new THREE.SphereGeometry(3.6, 20, 12);
@@ -893,7 +1005,7 @@
         }
       }
 
-      // 3. Seeded 3D Curved Stem Path (changes posture every Randomize click!)
+      // 3. Seeded 3D Curved Stem Path
       const bend = params.stemBend;
       const dir1 = seed * 2.1, dir2 = seed * 3.7 + 1.8;
       const curvePts = [
@@ -906,7 +1018,6 @@
       const tubularSegs = 44, radialSegs = 18;
       const stemGeo = new THREE.TubeGeometry(stemCurve, tubularSegs, 2.45, radialSegs, false);
 
-      // Precompute leaf node heights so we can bulge swollen knuckles where leaves attach
       const nodeHeights = [];
       for (let k = 0; k < params.leafCount; k++) {
         nodeHeights.push(0.24 + (k / Math.max(1, params.leafCount)) * 0.52);
@@ -925,6 +1036,12 @@
 
         for (let j = 0; j <= radialSegs; j++) {
           const idx = i * (radialSegs + 1) + j;
+          // Snap seam vertex (j === radialSegs) to exact coordinates of j === 0
+          if (j === radialSegs) {
+            const firstIdx = i * (radialSegs + 1);
+            posAttr.setXYZ(idx, posAttr.getX(firstIdx), posAttr.getY(firstIdx), posAttr.getZ(firstIdx));
+            continue;
+          }
           const ang = (j / radialSegs) * Math.PI * 2;
           const rib = 1 + 0.06 * Math.cos(ang * 7) + 0.04 * Math.sin(t * 32 + ang * 3);
           const vx = (posAttr.getX(idx) - centerPt.x) * taper * rib + centerPt.x;
@@ -933,6 +1050,7 @@
         }
       }
       stemGeo.computeVertexNormals();
+      capTubeEnds(stemGeo, stemCurve, 2.45, radialSegs);
       group.add(new THREE.Mesh(stemGeo, stemMaterial));
 
       // 4. Optional Botanical Thorns scattered along the stem
@@ -940,19 +1058,20 @@
       if (thornCount > 0) {
         const thornGeo = new THREE.ConeGeometry(1.1, 3.6, 8);
         thornGeo.translate(0, 1.8, 0);
-        thornGeo.rotateX(THREE.MathUtils.degToRad(112)); // Hooked downward like rose prickles
+        thornGeo.rotateX(THREE.MathUtils.degToRad(112));
         const thornPt = new THREE.Vector3();
         for (let i = 0; i < thornCount; i++) {
           const t = 0.12 + ((i + 0.5) / thornCount) * 0.76;
           stemCurve.getPointAt(t, thornPt);
           const thornMesh = new THREE.Mesh(thornGeo, stemMaterial);
-          const rotY = i * 2.39996 + seed; // Golden-angle spiral distribution
+          const rotY = i * 2.39996 + seed;
           thornMesh.position.set(thornPt.x + Math.sin(rotY) * 1.8, thornPt.y, thornPt.z + Math.cos(rotY) * 1.8);
           thornMesh.rotation.y = rotY;
           group.add(thornMesh);
         }
       }
-      // 5. Bottom snap-fit peg (clicks straight into the planter pot socket!)
+
+      // 5. Bottom snap-fit peg
       if (params.useConnectors && !params.showPot) {
         const botPegGeo = new THREE.CylinderGeometry(pegRadius, pegRadius * 0.92, pegHeight, 24);
         botPegGeo.translate(0, -params.stemLength - pegHeight / 2, 0);
@@ -963,8 +1082,6 @@
         group.add(new THREE.Mesh(flatEndGeo, stemMaterial));
       }
 
-
-      // 6. Curved Leaf Petioles & Twisted Serrated Leaves
       // 6. Multi-Species Leaf Blade Geometry Builder
       if (params.leafCount > 0) {
         const style = params.leafStyle || 'serrated';
@@ -1019,6 +1136,7 @@
           new THREE.Vector3(0, 3.0, petioleLen)
         ]);
         const petioleGeo = new THREE.TubeGeometry(petioleCurve, 10, 0.95, 8, false);
+        capTubeEnds(petioleGeo, petioleCurve, 0.95, 8);
 
         const layout = params.leafLayout || 'spiral';
         const attachPt = new THREE.Vector3();
@@ -1063,13 +1181,14 @@
       }
     }
 
+
     function addPlanterPot(group, potMaterial) {
       const h = params.potHeight || 38;
       const topR = params.potRadius || 24;
       const botR = topR * 0.72;
       const baseY = -params.stemLength;
 
-      // Sculpted ceramic-style pot with recessed foot, curved belly, rolled rim & soil mound
+      // Sculpted ceramic-style pot with monotonic outer-to-inner profile (prevents flipped normals)
       const profilePts = [
         new THREE.Vector2(0, 0),
         new THREE.Vector2(botR * 0.88, 0),
@@ -1079,19 +1198,18 @@
         new THREE.Vector2(topR * 1.04, h - 3.5),     // Rolled collar lip
         new THREE.Vector2(topR * 1.04, h),           // Top rim
         new THREE.Vector2(topR * 0.88, h),           // Inner rim thickness
-        new THREE.Vector2(topR * 0.85, h - 2.5),     // Recessed soil dish
-        new THREE.Vector2(4.5, h - 0.5)              // Gentle soil mound toward stem
+        new THREE.Vector2(topR * 0.85, h - 2.2)      // Recessed soil dish
       ];
 
       const needsPotHole = params.useConnectors && !params.showStem && !params.showHead;
       if (needsPotHole) {
         profilePts.push(
-          new THREE.Vector2(2.2, h - 0.5),           // 4.4mm snap-fit socket rim
-          new THREE.Vector2(2.2, h - 5.2),           // Socket depth
-          new THREE.Vector2(0, h - 5.2)              // Socket floor
+          new THREE.Vector2(2.2, h - 2.2),           // 4.4mm snap-fit socket rim
+          new THREE.Vector2(2.2, h - 6.8),           // Socket depth
+          new THREE.Vector2(0, h - 6.8)              // Socket floor
         );
       } else {
-        profilePts.push(new THREE.Vector2(0, h));    // Solid domed soil mound when connectors are off
+        profilePts.push(new THREE.Vector2(0, h - 2.2)); // Flat, watertight soil bed
       }
 
       const ribs = params.potRibs || 0;
@@ -1140,16 +1258,16 @@
         const petalGeo = createSolidPetalGeometry();
         const socketHeight = 5.2;
 
-        // Sculpted botanical receptacle cup (rounded outside, 4.4mm snap-fit hole inside)
+        // Monotonic bottom-to-top LatheGeometry profile (all normals face strictly outward)
         const needsHeadHole = params.useConnectors && !showStem;
         const cupProfile = needsHeadHole ? [
+          new THREE.Vector2(0, socketHeight - 4.6),
+          new THREE.Vector2(2.2, socketHeight - 4.6),
           new THREE.Vector2(2.2, 0),
           new THREE.Vector2(3.4, 0),
           new THREE.Vector2(5.4, socketHeight * 0.55),
           new THREE.Vector2(6.2, socketHeight),
-          new THREE.Vector2(0, socketHeight),
-          new THREE.Vector2(0, socketHeight - 0.6),
-          new THREE.Vector2(2.2, socketHeight - 0.6)
+          new THREE.Vector2(0, socketHeight)
         ] : [
           new THREE.Vector2(0, 0),
           new THREE.Vector2(3.4, 0),
@@ -1159,7 +1277,6 @@
         ];
 
         const cupGeo = new THREE.LatheGeometry(cupProfile, 36);
-        // Use stemMaterial (green) so the base looks like a natural calyx cup!
         flowerGroup.add(new THREE.Mesh(cupGeo, stemMaterial));
 
         const petalBaseY = socketHeight - 0.4;
@@ -1186,7 +1303,6 @@
         flowerGroup.add(centerGroup);
       }
 
-
       if (showStem) {
         addStemAndLeaves(flowerGroup, stemMaterial);
       }
@@ -1194,15 +1310,12 @@
       if (showPot) {
         const potGroup = new THREE.Group();
         addPlanterPot(potGroup, potMaterial);
-        // If Stem is hidden while Head is shown, snap the pot directly under the flower head!
         if (!showStem && showHead) {
           potGroup.position.y = params.stemLength;
         }
         flowerGroup.add(potGroup);
       }
 
-
-      // 1. Reset position first so bounding box measures raw geometry accurately
       flowerGroup.position.set(0, 0, 0);
       flowerGroup.updateMatrixWorld(true);
 
@@ -1210,31 +1323,164 @@
       const sizeVec = new THREE.Vector3();
       box.getSize(sizeVec);
 
-      // 2. Shift the active model upward so its bottom sits flush on Y = 0 (the grid build plate)
       flowerGroup.position.y = -box.min.y;
       flowerGroup.updateMatrixWorld(true);
 
-      // 3. Re-center the camera vertically on the middle of the active part
-      // Re-center the camera vertically on the middle of the active part
       camTarget.set(0, sizeVec.y * 0.5, 0);
 
       if (autoFitPending) {
         const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
         const fovRad = THREE.MathUtils.degToRad(camera.fov);
-        // Fit the full model comfortably inside the vertical viewport with 35% breathing room
         camDist = Math.max(45, Math.min(260, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.45));
         autoFitPending = false;
       }
       updateCam();
 
       document.getElementById('dims').textContent = `Size: ${sizeVec.x.toFixed(1)} x ${sizeVec.z.toFixed(1)} x ${sizeVec.y.toFixed(1)} mm`;
-
     }
+
+    document.getElementById('export3mfBtn').onclick = async () => {
+      if (typeof JSZip === 'undefined') {
+        alert('Make sure jszip.min.js is in your folder!');
+        return;
+      }
+
+      const savedY = flowerGroup.position.y;
+      flowerGroup.rotation.set(0, 0, 0);
+      flowerGroup.position.set(0, savedY, 0);
+      flowerGroup.scale.set(1, 1, 1);
+      flowerGroup.updateMatrixWorld(true);
+
+      const colorToMatIndex = new Map();
+      let baseMatsXml = '';
+      let objectsXml = '';
+      let componentsXml = '';
+      let objectId = 1;
+      const pt = new THREE.Vector3();
+      const fmt = n => (Math.abs(n) < 0.0005 ? 0 : n).toFixed(4);
+
+      flowerGroup.traverse(node => {
+        if (!node.isMesh || !node.material) return;
+
+        const hex = '#' + node.material.color.getHexString().toUpperCase();
+        if (!colorToMatIndex.has(hex)) {
+          const idx = colorToMatIndex.size;
+          colorToMatIndex.set(hex, idx);
+          baseMatsXml += `      <base name="Filament_${idx + 1}" displaycolor="${hex}FF" />\n`;
+        }
+        const matIndex = colorToMatIndex.get(hex);
+
+        const vertMap = new Map();
+        const weldedVerts = [];
+        const tris = [];
+        let vertsXml = '';
+
+        function getWeldedIndex(vx, vy, vz) {
+          const x = +fmt(vx), y = +fmt(-vz), z = +fmt(vy);
+          const key = `${x}_${y}_${z}`;
+          if (vertMap.has(key)) return vertMap.get(key);
+          const id = weldedVerts.length;
+          vertMap.set(key, id);
+          weldedVerts.push([x, y, z]);
+          vertsXml += `          <vertex x="${x.toFixed(4)}" y="${y.toFixed(4)}" z="${z.toFixed(4)}" />\n`;
+          return id;
+        }
+
+        const geo = node.geometry;
+        const pos = geo.attributes.position;
+        const idx = geo.index;
+        const total = idx ? idx.count : pos.count;
+
+        for (let i = 0; i < total; i += 3) {
+          const vIds = [];
+          for (let j = 0; j < 3; j++) {
+            const rawIdx = idx ? idx.getX(i + j) : i + j;
+            pt.fromBufferAttribute(pos, rawIdx).applyMatrix4(node.matrixWorld);
+            vIds.push(getWeldedIndex(pt.x, pt.y, pt.z));
+          }
+          if (vIds[0] !== vIds[1] && vIds[1] !== vIds[2] && vIds[0] !== vIds[2]) {
+            tris.push(vIds);
+          }
+        }
+
+        if (tris.length > 0) {
+          // Check signed volume of this closed mesh; flip triangle winding if negative
+          let signedVol6 = 0;
+          for (let i = 0; i < tris.length; i++) {
+            const [a, b, c] = tris[i];
+            const [x0, y0, z0] = weldedVerts[a];
+            const [x1, y1, z1] = weldedVerts[b];
+            const [x2, y2, z2] = weldedVerts[c];
+            signedVol6 += x0 * (y1 * z2 - y2 * z1)
+              + y0 * (z1 * x2 - z2 * x1)
+              + z0 * (x1 * y2 - x2 * y1);
+          }
+          const flip = signedVol6 < 0;
+
+          let trisXml = '';
+          for (let i = 0; i < tris.length; i++) {
+            const [v1, v2, v3] = tris[i];
+            if (flip) {
+              trisXml += `          <triangle v1="${v1}" v2="${v3}" v3="${v2}" pid="1" p1="${matIndex}" />\n`;
+            } else {
+              trisXml += `          <triangle v1="${v1}" v2="${v2}" v3="${v3}" pid="1" p1="${matIndex}" />\n`;
+            }
+          }
+
+          objectsXml += `    <object id="${objectId}" type="model" pid="1" pindex="${matIndex}">\n      <mesh>\n        <vertices>\n${vertsXml}        </vertices>\n        <triangles>\n${trisXml}        </triangles>\n      </mesh>\n    </object>\n`;
+          componentsXml += `        <component objectid="${objectId}" />\n`;
+          objectId++;
+        }
+      });
+
+      const assemblyId = objectId;
+      objectsXml += `    <object id="${assemblyId}" type="model">\n      <components>\n${componentsXml}      </components>\n    </object>\n`;
+
+      const nsCore = 'http://schemas.' + 'microsoft' + '.com/3dmanufacturing/core/2015/02';
+      const nsTypes = 'http://schemas.' + 'openxmlformats' + '.org/package/2006/content-types';
+      const nsRels = 'http://schemas.' + 'openxmlformats' + '.org/package/2006/relationships';
+      const relType3D = 'http://schemas.' + 'microsoft' + '.com/3dmanufacturing/2013/01/3dmodel';
+
+      const modelXml = `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="${nsCore}">
+  <resources>
+    <basematerials id="1">
+${baseMatsXml}    </basematerials>
+${objectsXml}  </resources>
+  <build>
+    <item objectid="${assemblyId}" />
+  </build>
+</model>`;
+
+      const contentTypesXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="${nsTypes}">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
+  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+</Types>`;
+
+      const relsXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="${nsRels}">
+  <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="${relType3D}" />
+</Relationships>`;
+
+      const zip = new JSZip();
+      zip.file('[Content_Types].xml', contentTypesXml);
+      zip.folder('_rels').file('.rels', relsXml);
+      zip.folder('3D').file('3dmodel.model', modelXml);
+
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+      const activeParts = ['Head', 'Stem', 'Pot'].filter(p => params['show' + p]).join('-').toLowerCase();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `floraforge-${activeParts}.3mf`;
+      link.click();
+    };
+
 
 
     document.getElementById('exportBtn').onclick = () => {
       const savedY = flowerGroup.position.y;
-      flowerGroup.rotation.x = Math.PI / 2;
+      flowerGroup.rotation.set(Math.PI / 2, 0, 0);
       flowerGroup.position.set(0, 0, savedY); // Keeps bottom of part flush at Z = 0 in slicer
       flowerGroup.updateMatrixWorld(true);
 
@@ -1278,6 +1524,7 @@
         }
       });
 
+      flowerGroup.rotation.set(0, 0, 0);
       flowerGroup.rotation.x = 0;
       flowerGroup.position.set(0, savedY, 0);
       flowerGroup.updateMatrixWorld(true);
@@ -1296,7 +1543,33 @@
     });
 
     buildFlower();
-    (function renderLoop() { requestAnimationFrame(renderLoop); renderer.render(scene, camera); })();
+    //(function renderLoop() { requestAnimationFrame(renderLoop); renderer.render(scene, camera); })();
+    let popScale = 1.0;
+    document.getElementById('chkBreeze').onchange = e => {
+      params.enableBreeze = e.target.checked;
+      if (!params.enableBreeze) {
+        flowerGroup.rotation.z = 0;
+        flowerGroup.rotation.x = 0;
+      }
+    };
+
+    (function renderLoop(timeMs) {
+      requestAnimationFrame(renderLoop);
+      const t = (timeMs || 0) * 0.001;
+
+      // Smooth spring pop-in animation on Randomize / Preset change
+      popScale += (1.0 - popScale) * 0.16;
+      flowerGroup.scale.set(popScale, popScale, popScale);
+
+      // Gentle organic breeze sway when not exporting
+      if (params.enableBreeze) {
+        flowerGroup.rotation.z = Math.sin(t * 1.4) * 0.032;
+        flowerGroup.rotation.x = Math.cos(t * 1.1) * 0.022;
+      }
+
+      renderer.render(scene, camera);
+    })();
+
   </script>
 </body>
 
