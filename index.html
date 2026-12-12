@@ -339,6 +339,122 @@
     .stl-btn:hover {
       background: rgba(255, 255, 255, 0.14);
     }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(20, 24, 30, 0.92);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.2px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 9999;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    details.drawer {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    details.drawer:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    details.drawer summary {
+      list-style: none;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+      transition: background-color 0.18s ease, color 0.18s ease;
+    }
+
+    details.drawer summary:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    details.drawer summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.drawer summary::after {
+      content: '▸';
+      color: var(--muted);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+    }
+
+    details.drawer[open] summary::after {
+      transform: rotate(90deg);
+      color: var(--accent);
+    }
+
+    details.drawer[open] summary {
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .drawer-body {
+      padding: 12px 12px 4px 12px;
+      transform-origin: top;
+    }
+
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      max-width: 155px;
+      background-color: #1a1c23;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%239ca3af' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      color: #fff;
+      border: 1px solid #3f4350;
+      border-radius: 6px;
+      padding: 5px 24px 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+    }
+
+    select:hover {
+      border-color: rgba(255, 255, 255, 0.35);
+      background-color: #22252e;
+    }
+
+    select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255, 77, 121, 0.22);
+    }
+
+    select:active {
+      transform: scale(0.98);
+    }
   </style>
   <script src="./three.min.js"></script>
 </head>
@@ -764,6 +880,8 @@
 
     let flowerGroup = new THREE.Group();
     scene.add(flowerGroup);
+    let popScale = 1.0;
+
 
     function createSolidPetalGeometry() {
       const segX = 14, segY = 20;
@@ -1337,13 +1455,18 @@
       updateCam();
 
       document.getElementById('dims').textContent = `Size: ${sizeVec.x.toFixed(1)} x ${sizeVec.z.toFixed(1)} x ${sizeVec.y.toFixed(1)} mm`;
+      popScale = 0.93;
     }
 
     document.getElementById('export3mfBtn').onclick = async () => {
       if (typeof JSZip === 'undefined') {
-        alert('Make sure jszip.min.js is in your folder!');
+        showToast('Error: jszip.min.js is missing!', 3500);
         return;
       }
+
+      showToast('Preparing multi-color .3MF...', 0);
+      // Yield one frame so the toast renders smoothly before heavy mesh/zip work
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 20)));
 
       const savedY = flowerGroup.position.y;
       flowerGroup.rotation.set(0, 0, 0);
@@ -1474,8 +1597,9 @@ ${objectsXml}  </resources>
       link.href = URL.createObjectURL(blob);
       link.download = `floraforge-${activeParts}.3mf`;
       link.click();
-    };
 
+      showToast('Downloaded .3MF file!');
+    };
 
 
     document.getElementById('exportBtn').onclick = () => {
@@ -1543,8 +1667,8 @@ ${objectsXml}  </resources>
     });
 
     buildFlower();
-    //(function renderLoop() { requestAnimationFrame(renderLoop); renderer.render(scene, camera); })();
-    let popScale = 1.0;
+
+    params.enableBreeze = document.getElementById('chkBreeze').checked;
     document.getElementById('chkBreeze').onchange = e => {
       params.enableBreeze = e.target.checked;
       if (!params.enableBreeze) {
@@ -1553,24 +1677,105 @@ ${objectsXml}  </resources>
       }
     };
 
+    let toastTimer;
+    function showToast(msg, duration = 2600) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      if (duration > 0) {
+        toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+      }
+    }
+
     (function renderLoop(timeMs) {
       requestAnimationFrame(renderLoop);
       const t = (timeMs || 0) * 0.001;
 
-      // Smooth spring pop-in animation on Randomize / Preset change
-      popScale += (1.0 - popScale) * 0.16;
-      flowerGroup.scale.set(popScale, popScale, popScale);
+      // Smooth spring pop-in animation
+      if (Math.abs(1.0 - popScale) > 0.001) {
+        popScale += (1.0 - popScale) * 0.16;
+        flowerGroup.scale.set(popScale, popScale, popScale);
+      } else if (flowerGroup.scale.x !== 1.0) {
+        flowerGroup.scale.set(1, 1, 1);
+      }
 
-      // Gentle organic breeze sway when not exporting
+      // Gentle organic breeze sway when enabled
       if (params.enableBreeze) {
-        flowerGroup.rotation.z = Math.sin(t * 1.4) * 0.032;
-        flowerGroup.rotation.x = Math.cos(t * 1.1) * 0.022;
+        flowerGroup.rotation.z = Math.sin(t * 1.4) * 0.025;
+        flowerGroup.rotation.x = Math.cos(t * 1.1) * 0.016;
       }
 
       renderer.render(scene, camera);
     })();
 
+    document.querySelectorAll('details.drawer').forEach(details => {
+      const summary = details.querySelector('summary');
+      const content = details.querySelector('.drawer-body');
+      let animation = null;
+      let isClosing = false;
+      let isExpanding = false;
+
+      summary.addEventListener('click', e => {
+        e.preventDefault();
+        details.style.overflow = 'hidden';
+
+        if (isClosing || !details.open) {
+          // Expand
+          details.style.height = `${details.offsetHeight}px`;
+          details.open = true;
+          window.requestAnimationFrame(() => {
+            isExpanding = true;
+            const startHeight = `${details.offsetHeight}px`;
+            const endHeight = `${summary.offsetHeight + content.offsetHeight}px`;
+
+            if (animation) animation.cancel();
+            animation = details.animate(
+              { height: [startHeight, endHeight] },
+              { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+            );
+            content.animate(
+              { opacity: [0, 1], transform: ['translateY(-6px)', 'translateY(0)'] },
+              { duration: 240, easing: 'ease-out' }
+            );
+
+            animation.onfinish = () => {
+              details.style.height = '';
+              details.style.overflow = '';
+              isExpanding = false;
+              animation = null;
+            };
+          });
+        } else if (isExpanding || details.open) {
+          // Collapse
+          isClosing = true;
+          const startHeight = `${details.offsetHeight}px`;
+          const endHeight = `${summary.offsetHeight}px`;
+
+          if (animation) animation.cancel();
+          animation = details.animate(
+            { height: [startHeight, endHeight] },
+            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+          content.animate(
+            { opacity: [1, 0], transform: ['translateY(0)', 'translateY(-4px)'] },
+            { duration: 180, easing: 'ease-in' }
+          );
+
+          animation.onfinish = () => {
+            details.open = false;
+            details.style.height = '';
+            details.style.overflow = '';
+            isClosing = false;
+            animation = null;
+          };
+        }
+      });
+    });
+
+
   </script>
+  <div id="toast" class="toast"></div>
 </body>
 
 </html>
