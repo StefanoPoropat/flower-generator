@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>FloraForge 3D — Parametric Flower Studio</title>
+  <style>
+    :root {
+      --bg: #111215;
+      --panel: rgba(24, 26, 32, 0.88);
+      --border: rgba(255, 255, 255, 0.09);
+      --accent: #ff4d79;
+      --accent-hover: #ff2e63;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text);
+      user-select: none;
+    }
+
+    /* Top Header & Live Stats */
+    #topbar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      background: rgba(255, 77, 121, 0.18);
+      color: var(--accent);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 20px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    #dims {
+      font-size: 12px;
+      color: var(--muted);
+      border-left: 1px solid var(--border);
+      padding-left: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Right Studio Sidebar */
+    #sidebar {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      bottom: 16px;
+      width: 310px;
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .scroll-area::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .scroll-area::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 4px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin: 14px 0 8px 0;
+    }
+
+    .section-title:first-child {
+      margin-top: 0;
+    }
+
+    /* Preset Pills & Action Row */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .pill-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .pill-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .random-btn {
+      grid-column: span 2;
+      background: rgba(255, 77, 121, 0.14);
+      border-color: rgba(255, 77, 121, 0.35);
+      color: #ff85a2;
+      font-weight: 600;
+    }
+
+    .random-btn:hover {
+      background: rgba(255, 77, 121, 0.25);
+    }
+
+    /* Sliders & Color Picker */
+    .ctrl {
+      margin-bottom: 11px;
+    }
+
+    .ctrl label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #d1d5db;
+      margin-bottom: 4px;
+    }
+
+    .ctrl span.val {
+      color: var(--accent);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 4px;
+      border-radius: 4px;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+
+    input[type=color] {
+      border: none;
+      width: 28px;
+      height: 22px;
+      background: none;
+      cursor: pointer;
+    }
+
+    /* Footer Export Bar */
+    .footer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(15, 16, 20, 0.6);
+    }
+
+    #exportBtn {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.15s;
+      box-shadow: 0 4px 14px rgba(255, 77, 121, 0.35);
+    }
+
+    #exportBtn:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    #hint {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--panel);
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    /* Clean Accordion Drawers */
+    details.drawer {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    details.drawer summary {
+      list-style: none;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+
+    details.drawer summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.drawer summary::after {
+      content: '▸';
+      color: var(--muted);
+      transition: transform 0.15s;
+    }
+
+    details.drawer[open] summary::after {
+      transform: rotate(90deg);
+      color: var(--accent);
+    }
+
+    details.drawer[open] summary {
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .drawer-body {
+      padding: 12px 12px 4px 12px;
+    }
+    select { max-width: 140px; text-overflow: ellipsis; }
+  </style>
+  <script src="./three.min.js"></script>
+</head>
+
+<body>
+  <div id="topbar">
+    <div class="brand">🌸 FloraForge 3D <span class="badge">Studio Beta</span></div>
+    <div id="dims">Size: -- × -- × -- mm</div>
+  </div>
+
+  <div id="sidebar">
+    <div class="scroll-area">
+      <div class="section-title">Quick Presets</div>
+      <div class="preset-grid" id="presets"></div>
+
+      <div class="section-title">Active Parts & Filament</div>
+      <div class="color-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <span style="color:#9ca3af;font-size:11px;">Modular Parts (View & Export)</span>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+          <label
+            style="display:flex;align-items:center;justify-content:center;gap:4px;background:#1a1c23;padding:6px 4px;border-radius:6px;border:1px solid #444;cursor:pointer;font-size:11px;">
+            <input type="checkbox" id="chkHead" checked style="accent-color:#ff4d79;margin:0;" /> Head
+          </label>
+          <label
+            style="display:flex;align-items:center;justify-content:center;gap:4px;background:#1a1c23;padding:6px 4px;border-radius:6px;border:1px solid #444;cursor:pointer;font-size:11px;">
+            <input type="checkbox" id="chkStem" checked style="accent-color:#22c55e;margin:0;" /> Stem
+          </label>
+          <label
+            style="display:flex;align-items:center;justify-content:center;gap:4px;background:#1a1c23;padding:6px 4px;border-radius:6px;border:1px solid #444;cursor:pointer;font-size:11px;">
+            <input type="checkbox" id="chkPot" checked style="accent-color:#e2e8f0;margin:0;" /> Pot
+          </label>
+        </div>
+      </div>
+
+      <div class="color-row">
+        <span>Petals / Center / Stem / Pot</span>
+        <div style="display:flex;gap:5px;">
+          <input type="color" id="colorPicker" value="#ff4d79" title="Petal Color" />
+          <input type="color" id="centerColorPicker" value="#fbbf24" title="Center Color" />
+          <input type="color" id="stemColorPicker" value="#22c55e" title="Stem Color" />
+          <input type="color" id="potColorPicker" value="#e2e8f0" title="Pot Color" />
+        </div>
+      </div>
+      <div class="color-row">
+        <span>Snap-Fit Pegs & Sockets</span>
+        <input type="checkbox" id="chkConnectors" checked
+          style="accent-color:#ff4d79;width:16px;height:16px;cursor:pointer;" />
+      </div>
+
+
+      <details class="drawer" open>
+        <summary>Petal Shape & Tips</summary>
+        <div class="drawer-body">
+          <div class="color-row">
+            <span>Tip Profile</span>
+            <select id="tipStyle"
+              style="background:#1a1c23;color:#fff;border:1px solid #444;border-radius:6px;padding:4px 6px;font-size:12px;">
+              <option value="round">Rounded (Classic)</option>
+              <option value="pointed">Pointed (Star / Lily)</option>
+              <option value="heart">Heart-Notched (Sakura)</option>
+              <option value="serrated">Serrated / Fringed</option>
+            </select>
+          </div>
+          <div id="sliders-shape"></div>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>Flower Center (Pistil / Stamens)</summary>
+        <div class="drawer-body">
+          <div class="color-row">
+            <span>Center Type</span>
+            <select id="centerStyle"
+              style="background:#1a1c23;color:#fff;border:1px solid #444;border-radius:6px;padding:4px 6px;font-size:12px;">
+              <option value="seeds">Fibonacci Seed Dome</option>
+              <option value="stamens">Spiky Stamens</option>
+              <option value="none">None (Open Core)</option>
+            </select>
+          </div>
+          <div id="sliders-center"></div>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>Bloom & Stem Assembly</summary>
+        <div class="drawer-body">
+          <div class="color-row" style="gap:8px;">
+            <span style="white-space:nowrap;">Leaf Species</span>
+            <select id="leafStyle"
+              style="max-width:140px;background:#1a1c23;color:#fff;border:1px solid #444;border-radius:6px;padding:4px 6px;font-size:12px;">
+              <option value="serrated">Serrated Rose</option>
+              <option value="lance">Long Slender (Lily)</option>
+              <option value="heart">Broad Heart (Monstera)</option>
+              <option value="fern">Segmented Fern Frond</option>
+            </select>
+          </div>
+          <div class="color-row" style="gap:8px;">
+            <span style="white-space:nowrap;">Arrangement</span>
+            <select id="leafLayout"
+              style="max-width:140px;background:#1a1c23;color:#fff;border:1px solid #444;border-radius:6px;padding:4px 6px;font-size:12px;">
+              <option value="spiral">Spiral Alternate</option>
+              <option value="opposite">Opposite Pairs</option>
+              <option value="basal">Basal Rosette</option>
+              <option value="whorled">Whorled Crown (3x)</option>
+            </select>
+          </div>
+          <div id="sliders-bloom"></div>
+        </div>
+      </details>
+
+
+      <details class="drawer">
+        <summary>Planter Pot & Sepals</summary>
+        <div class="drawer-body">
+          <div id="sliders-pot"></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="footer">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        <button id="saveRecipeBtn" class="pill-btn" style="padding:7px;font-size:11px;">💾 Save Recipe</button>
+        <button id="loadRecipeBtn" class="pill-btn" style="padding:7px;font-size:11px;">📂 Load Recipe</button>
+      </div>
+      <input type="file" id="recipeFileInput" accept=".json" style="display:none;" />
+      <button id="exportBtn">⬇ Export Print-Ready .STL</button>
+    </div>
+
+
+  </div>
+  <div id="hint">Left-Drag: 360° Orbit • Right-Drag: Pan Up/Down • Scroll: Zoom</div>
+
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111215);
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // 3D Print Bed Reference Grid (100x100mm with 10mm subdivisions)
+    const grid = new THREE.GridHelper(100, 10, 0x3b3f4a, 0x22252c);
+    scene.add(grid);
+
+    // Studio Three-Point Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    keyLight.position.set(40, 80, 50);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x8ab4f8, 0.6);
+    rimLight.position.set(-50, 40, -40);
+    scene.add(rimLight);
+    // Camera Orbit Controls
+
+    // Full 360 Spherical Orbit + Right-Click Pan Controls
+    let isOrbiting = false, isPanning = false, prevX = 0, prevY = 0;
+    let camYaw = 0.6, camPitch = 0.85, camDist = 90;
+    const camTarget = new THREE.Vector3(0, 0, 0);
+
+    function updateCam() {
+      camera.position.set(
+        camTarget.x + camDist * Math.sin(camPitch) * Math.sin(camYaw),
+        camTarget.y + camDist * Math.cos(camPitch),
+        camTarget.z + camDist * Math.sin(camPitch) * Math.cos(camYaw)
+      );
+      camera.lookAt(camTarget);
+    }
+    updateCam();
+
+    renderer.domElement.oncontextmenu = e => e.preventDefault();
+    renderer.domElement.onmousedown = e => {
+      if (e.button === 2 || e.shiftKey) isPanning = true;
+      else isOrbiting = true;
+      prevX = e.clientX; prevY = e.clientY;
+    };
+    window.onmouseup = () => { isOrbiting = false; isPanning = false; };
+    window.onmousemove = e => {
+      const dx = e.clientX - prevX, dy = e.clientY - prevY;
+      prevX = e.clientX; prevY = e.clientY;
+      if (isOrbiting) {
+        camYaw -= dx * 0.008;
+        camPitch = Math.max(0.05, Math.min(Math.PI - 0.05, camPitch - dy * 0.008));
+        updateCam();
+      } else if (isPanning) {
+        camTarget.y = Math.max(-120, Math.min(60, camTarget.y + dy * 0.15));
+        updateCam();
+      }
+    };
+    renderer.domElement.onwheel = e => {
+      camDist = Math.max(20, Math.min(260, camDist + e.deltaY * 0.08));
+      updateCam();
+    };
+
+
+    // Parameters & Presets
+    const params = {
+      useConnectors: true,
+      showHead: true, showStem: true, showPot: true,
+      color: '#ff4d79', centerColor: '#fbbf24', stemColor: '#22c55e', potColor: '#e2e8f0',
+      tipStyle: 'round', centerStyle: 'seeds',
+      petalCount: 34, petalLength: 25, petalWidth: 12,
+      thickness: 1.2, curl: 0.4, cupping: 0.3, ruffle: 0.0, twist: 0.0,
+      centerSize: 6.5, stamenCount: 18,
+      spreadAngle: 65, spiralAngle: 137.5,
+      stemLength: 65, stemBend: 2.8, leafCount: 2,
+      leafStyle: 'serrated', leafLayout: 'spiral', sepalCount: 5,
+      stemSeed: 1.2, thornCount: 4,
+      potHeight: 38, potRadius: 24, potRibs: 12
+    };
+
+    const presets = {
+      'Classic Rose': { color: '#e11d48', centerColor: '#be123c', tipStyle: 'round', centerStyle: 'none', petalCount: 42, petalLength: 22, petalWidth: 16, curl: 0.55, cupping: 0.65, ruffle: 0.15, twist: 0.2, centerSize: 4, stamenCount: 12, spreadAngle: 58, spiralAngle: 137.5, stemLength: 70, stemBend: 2.5, leafCount: 2, sepalCount: 5, leafStyle: 'serrated', leafLayout: 'spiral' },
+      'Wild Daisy': { color: '#ffffff', centerColor: '#f59e0b', tipStyle: 'round', centerStyle: 'seeds', petalCount: 26, petalLength: 28, petalWidth: 6.5, curl: 0.15, cupping: 0.1, ruffle: 0.0, twist: 0.0, centerSize: 7.5, stamenCount: 24, spreadAngle: 82, spiralAngle: 137.5, stemLength: 65, stemBend: 3.5, leafCount: 2, sepalCount: 8, leafStyle: 'lance', leafLayout: 'basal' },
+      'Sakura Bloom': { color: '#f9a8d4', centerColor: '#f43f5e', tipStyle: 'heart', centerStyle: 'stamens', petalCount: 15, petalLength: 24, petalWidth: 15, curl: 0.2, cupping: 0.35, ruffle: 0.1, twist: 0.0, centerSize: 5.5, stamenCount: 22, spreadAngle: 70, spiralAngle: 144.0, stemLength: 55, stemBend: 4.0, leafCount: 1, sepalCount: 5, leafStyle: 'heart', leafLayout: 'opposite' },
+      'Alien Lily': { color: '#38bdf8', centerColor: '#a855f7', tipStyle: 'pointed', centerStyle: 'stamens', petalCount: 12, petalLength: 36, petalWidth: 9, curl: 0.85, cupping: -0.2, ruffle: 0.35, twist: 0.5, centerSize: 6.0, stamenCount: 16, spreadAngle: 78, spiralAngle: 150.0, stemLength: 80, stemBend: 2.0, leafCount: 3, sepalCount: 3, leafStyle: 'fern', leafLayout: 'whorled' }
+    };
+
+
+    const shapeDefs = [
+      { k: 'petalLength', l: 'Petal Length (mm)', min: 10, max: 50, s: 0.5 },
+      { k: 'petalWidth', l: 'Petal Width (mm)', min: 4, max: 30, s: 0.5 },
+      { k: 'curl', l: 'Tip Curl', min: -0.5, max: 1.2, s: 0.05 },
+      { k: 'cupping', l: 'Edge Cupping', min: -0.5, max: 1.0, s: 0.05 },
+      { k: 'ruffle', l: 'Edge Ruffle', min: 0.0, max: 1.0, s: 0.05 },
+      { k: 'twist', l: 'Petal Twist', min: -1.0, max: 1.0, s: 0.05 }
+    ];
+
+    const centerDefs = [
+      { k: 'centerSize', l: 'Core Radius (mm)', min: 3, max: 14, s: 0.5 },
+      { k: 'stamenCount', l: 'Seed / Stamen Count', min: 6, max: 45, s: 1 }
+    ];
+
+    const bloomDefs = [
+      { k: 'petalCount', l: 'Petal Count', min: 5, max: 120, s: 1 },
+      { k: 'spreadAngle', l: 'Bloom Openness (°)', min: 10, max: 95, s: 1 },
+      { k: 'spiralAngle', l: 'Phyllotaxis Angle (°)', min: 90, max: 180, s: 0.1 },
+      { k: 'thickness', l: 'Print Wall (mm)', min: 0.8, max: 3.0, s: 0.1 },
+      { k: 'stemLength', l: 'Stem Length (mm)', min: 30, max: 130, s: 5 },
+      { k: 'leafCount', l: 'Stem Leaves', min: 0, max: 4, s: 1 }
+    ];
+
+    function renderSliders(list, containerId) {
+      const box = document.getElementById(containerId);
+      list.forEach(d => {
+        const div = document.createElement('div');
+        div.className = 'ctrl';
+        div.innerHTML = `<label><span>${d.l}</span><span class="val" id="v-${d.k}">${params[d.k]}</span></label><input id="in-${d.k}" type="range" min="${d.min}" max="${d.max}" step="${d.s}" value="${params[d.k]}">`;
+        div.querySelector('input').oninput = e => {
+          params[d.k] = +e.target.value;
+          document.getElementById('v-' + d.k).textContent = params[d.k];
+          buildFlower();
+        };
+        box.appendChild(div);
+      });
+    }
+    renderSliders(shapeDefs, 'sliders-shape');
+    renderSliders(centerDefs, 'sliders-center');
+    renderSliders(bloomDefs, 'sliders-bloom');
+
+    const potDefs = [
+      { k: 'sepalCount', l: 'Under-Bloom Sepals', min: 0, max: 8, s: 1 },
+      { k: 'stemBend', l: 'Stem Curvature (mm)', min: 0.0, max: 8.0, s: 0.2 },
+      { k: 'thornCount', l: 'Stem Thorns / Prickles', min: 0, max: 12, s: 1 },
+      { k: 'potHeight', l: 'Pot Height (mm)', min: 22, max: 65, s: 1 },
+      { k: 'potRadius', l: 'Pot Top Radius (mm)', min: 16, max: 45, s: 1 },
+      { k: 'potRibs', l: 'Pot Vertical Ribs', min: 0, max: 24, s: 2 }
+    ];
+    renderSliders(potDefs, 'sliders-pot');
+
+
+    function syncUI() {
+      document.getElementById('colorPicker').value = params.color;
+      document.getElementById('centerColorPicker').value = params.centerColor;
+      document.getElementById('stemColorPicker').value = params.stemColor;
+      document.getElementById('potColorPicker').value = params.potColor;
+      document.getElementById('tipStyle').value = params.tipStyle;
+      document.getElementById('centerStyle').value = params.centerStyle;
+
+      document.getElementById('leafStyle').value = params.leafStyle || 'serrated';
+      document.getElementById('leafLayout').value = params.leafLayout || 'spiral';
+      document.getElementById('chkHead').checked = params.showHead;
+      document.getElementById('chkStem').checked = params.showStem;
+      document.getElementById('chkPot').checked = params.showPot;
+      document.getElementById('chkConnectors').checked = params.useConnectors;
+
+
+      [...shapeDefs, ...centerDefs, ...bloomDefs, ...potDefs].forEach(d => {
+        const input = document.getElementById('in-' + d.k);
+        if (input) {
+          input.value = params[d.k];
+          document.getElementById('v-' + d.k).textContent = params[d.k];
+        }
+      });
+
+      buildFlower();
+    }
+
+
+    const presetGrid = document.getElementById('presets');
+    Object.keys(presets).forEach(name => {
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn';
+      btn.textContent = name;
+      btn.onclick = () => { Object.assign(params, presets[name]); syncUI(); };
+      presetGrid.appendChild(btn);
+    });
+
+    const rndBtn = document.createElement('button');
+    rndBtn.className = 'pill-btn random-btn';
+    rndBtn.textContent = '🎲 Surprise Me (Random Species)';
+
+
+    rndBtn.onclick = () => {
+      const cols = ['#ff4d79', '#f59e0b', '#a855f7', '#06b6d4', '#10b981', '#f43f5e', '#ec4899', '#ffffff'];
+      const tips = ['round', 'pointed', 'heart', 'serrated'];
+      const centers = ['seeds', 'stamens', 'none'];
+
+      const leafStyles = ['serrated', 'lance', 'heart', 'fern'];
+      const leafLayouts = ['spiral', 'opposite', 'basal', 'whorled'];
+      params.leafStyle = leafStyles[Math.floor(Math.random() * leafStyles.length)];
+      params.leafLayout = leafLayouts[Math.floor(Math.random() * leafLayouts.length)];
+
+
+      params.stemLength = Math.floor(40 + Math.random() * 65);
+      params.stemBend = +(0.5 + Math.random() * 5.5).toFixed(1);
+      params.leafCount = Math.floor(Math.random() * 5);
+      params.sepalCount = Math.random() > 0.25 ? Math.floor(4 + Math.random() * 5) : 0;
+      params.potHeight = Math.floor(26 + Math.random() * 30);
+      params.potRadius = Math.floor(18 + Math.random() * 20);
+      params.potRibs = [0, 8, 12, 16, 20][Math.floor(Math.random() * 5)];
+      params.stemSeed = +(Math.random() * 100).toFixed(2);
+      params.thornCount = Math.random() > 0.4 ? Math.floor(2 + Math.random() * 9) : 0;
+
+      params.color = cols[Math.floor(Math.random() * cols.length)];
+      params.centerColor = cols[Math.floor(Math.random() * cols.length)];
+      params.tipStyle = tips[Math.floor(Math.random() * tips.length)];
+      params.centerStyle = centers[Math.floor(Math.random() * centers.length)];
+      params.petalCount = Math.floor(8 + Math.random() * 55);
+      params.petalLength = +(14 + Math.random() * 26).toFixed(1);
+      params.petalWidth = +(6 + Math.random() * 16).toFixed(1);
+      params.curl = +(-0.2 + Math.random() * 1.1).toFixed(2);
+      params.cupping = +(-0.2 + Math.random() * 0.9).toFixed(2);
+      params.ruffle = +(Math.random() * 0.6).toFixed(2);
+      params.twist = +(-0.5 + Math.random() * 1.0).toFixed(2);
+      params.centerSize = +(4 + Math.random() * 6).toFixed(1);
+      params.stamenCount = Math.floor(10 + Math.random() * 25);
+      params.spreadAngle = Math.floor(35 + Math.random() * 55);
+      params.spiralAngle = +(130 + Math.random() * 15).toFixed(1);
+      syncUI();
+    };
+    presetGrid.appendChild(rndBtn);
+
+    ['Head', 'Stem', 'Pot'].forEach(part => {
+      const el = document.getElementById('chk' + part);
+      el.onchange = () => {
+        if (!document.getElementById('chkHead').checked && !document.getElementById('chkStem').checked && !document.getElementById('chkPot').checked) {
+          el.checked = true;
+          return;
+        }
+        params['show' + part] = el.checked;
+        autoFitPending = true;
+        buildFlower();
+      };
+    });
+
+    ['tipStyle', 'centerStyle', 'leafStyle', 'leafLayout'].forEach(id => {
+      document.getElementById(id).onchange = e => {
+        params[id] = e.target.value;
+        buildFlower();
+      };
+    });
+
+    // Save Recipe (.json)
+    document.getElementById('saveRecipeBtn').onclick = () => {
+      const jsonStr = JSON.stringify(params, null, 2);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json' }));
+      link.download = 'floraforge-recipe.json';
+      link.click();
+    };
+
+    // Load Recipe (.json)
+    const fileInput = document.getElementById('recipeFileInput');
+    document.getElementById('loadRecipeBtn').onclick = () => fileInput.click();
+    fileInput.onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = evt => {
+        try {
+          const loaded = JSON.parse(evt.target.result);
+          Object.assign(params, loaded);
+          autoFitPending = true;
+          syncUI();
+        } catch (err) {
+          alert('Invalid FloraForge recipe file.');
+        }
+        fileInput.value = '';
+      };
+      reader.readAsText(file);
+    };
+
+
+
+    document.getElementById('chkConnectors').onchange = e => { params.useConnectors = e.target.checked; buildFlower(); };
+
+    document.getElementById('colorPicker').oninput = e => { params.color = e.target.value; buildFlower(); };
+    document.getElementById('potColorPicker').oninput = e => { params.potColor = e.target.value; buildFlower(); };
+
+    document.getElementById('centerColorPicker').oninput = e => { params.centerColor = e.target.value; buildFlower(); };
+    document.getElementById('stemColorPicker').oninput = e => { params.stemColor = e.target.value; buildFlower(); };
+
+    let flowerGroup = new THREE.Group();
+    scene.add(flowerGroup);
+
+    function createSolidPetalGeometry() {
+      const segX = 14, segY = 20;
+      const plane = new THREE.PlaneGeometry(params.petalWidth, params.petalLength, segX, segY);
+      plane.translate(0, params.petalLength / 2, 0);
+      const pos = plane.attributes.position;
+
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        const v = Math.max(0, Math.min(1, y / params.petalLength));
+        const u = Math.max(-1, Math.min(1, x / (params.petalWidth / 2)));
+
+        let wProf = 0.08 + 0.92 * Math.sin(Math.pow(v, 0.7) * Math.PI);
+        if (params.tipStyle === 'pointed') {
+          wProf = 0.06 + 0.94 * Math.sin(v * Math.PI) * (1 - 0.55 * Math.pow(v, 2));
+        }
+        if (params.tipStyle === 'serrated') {
+          wProf *= 1 + 0.14 * Math.sin(v * 38);
+        }
+        x *= wProf;
+
+        if (params.tipStyle === 'heart' && v > 0.72) {
+          y -= (1 - Math.min(1, Math.abs(u) * 1.4)) * ((v - 0.72) / 0.28) * (params.petalLength * 0.16);
+        }
+
+        const zCup = Math.pow(u, 2) * params.cupping * params.petalWidth * wProf;
+        const zCurl = -Math.pow(v, 2.2) * params.curl * params.petalLength;
+        const zRuf = Math.sin(v * 14) * Math.pow(Math.abs(u), 1.5) * params.ruffle * 4;
+        const z = zCup + zCurl + zRuf;
+
+        const tw = v * params.twist * 1.2;
+        pos.setXYZ(i, x * Math.cos(tw) - z * Math.sin(tw), y, x * Math.sin(tw) + z * Math.cos(tw));
+      }
+      plane.computeVertexNormals();
+      return solidifySurface(plane, params.thickness);
+    }
+
+
+    function solidifySurface(surface, thickness) {
+      const segX = surface.parameters.widthSegments;
+      const segY = surface.parameters.heightSegments;
+      const stride = segX + 1;
+      const count = surface.attributes.position.count;
+      const pos = surface.attributes.position;
+      const norm = surface.attributes.normal;
+      const verts = new Float32Array(count * 6);
+
+      for (let i = 0; i < count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        const nx = norm.getX(i) * 0.35 * (thickness / 2);
+        const ny = norm.getY(i) * 0.35 * (thickness / 2);
+        const nz = (norm.getZ(i) * 0.65 + (norm.getZ(i) >= 0 ? 0.35 : -0.35)) * (thickness / 2);
+
+        verts[i * 3] = px + nx;
+        verts[i * 3 + 1] = py + ny;
+        verts[i * 3 + 2] = pz + nz;
+        verts[(i + count) * 3] = px - nx;
+        verts[(i + count) * 3 + 1] = py - ny;
+        verts[(i + count) * 3 + 2] = pz - nz;
+      }
+
+      const indices = [...surface.index.array];
+      for (let i = 0; i < surface.index.array.length; i += 3) {
+        indices.push(surface.index.array[i] + count, surface.index.array[i + 2] + count, surface.index.array[i + 1] + count);
+      }
+
+      const addQuad = (p1, p2, p3, p4) => indices.push(p1, p2, p4, p2, p3, p4);
+      for (let x = 0; x < segX; x++) {
+        addQuad(x, x + 1, x + 1 + count, x + count);
+        const topRow = segY * stride;
+        addQuad(topRow + x + 1, topRow + x, topRow + x + count, topRow + x + 1 + count);
+      }
+      for (let y = 0; y < segY; y++) {
+        const left = y * stride, nextLeft = (y + 1) * stride;
+        const right = left + segX, nextRight = nextLeft + segX;
+        addQuad(nextLeft, left, left + count, nextLeft + count);
+        addQuad(right, nextRight, nextRight + count, right + count);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    function addFlowerCenter(group, centerMaterial) {
+      if (params.centerStyle === 'none') return;
+
+      const baseY = params.thickness * 1.8;
+
+      if (params.centerStyle === 'seeds') {
+        const domeGeo = new THREE.SphereGeometry(params.centerSize, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55);
+        domeGeo.scale(1, 0.55, 1);
+        const domeMesh = new THREE.Mesh(domeGeo, centerMaterial);
+        domeMesh.position.y = baseY;
+        group.add(domeMesh);
+
+        const seedGeo = new THREE.SphereGeometry(0.65, 8, 8);
+        const goldenAngle = THREE.MathUtils.degToRad(137.5);
+        for (let i = 0; i < params.stamenCount; i++) {
+          const fraction = i / params.stamenCount;
+          const radius = Math.sqrt(fraction) * (params.centerSize * 0.88);
+          const angle = i * goldenAngle;
+          const heightOffset = Math.cos(fraction * Math.PI * 0.5) * (params.centerSize * 0.52);
+
+          const seedMesh = new THREE.Mesh(seedGeo, centerMaterial);
+          seedMesh.position.set(Math.sin(angle) * radius, baseY + heightOffset, Math.cos(angle) * radius);
+          group.add(seedMesh);
+        }
+      } else if (params.centerStyle === 'stamens') {
+        const coreGeo = new THREE.CylinderGeometry(params.centerSize * 0.45, params.centerSize * 0.55, 2.2, 20);
+        coreGeo.translate(0, baseY + 1.1, 0);
+        group.add(new THREE.Mesh(coreGeo, centerMaterial));
+
+        const stalkHeight = params.petalLength * 0.42;
+        const stalkGeo = new THREE.CylinderGeometry(0.35, 0.5, stalkHeight, 8);
+        stalkGeo.translate(0, stalkHeight / 2, 0);
+        const antherGeo = new THREE.SphereGeometry(0.95, 10, 10);
+        antherGeo.scale(1.3, 0.75, 0.9);
+
+        for (let i = 0; i < params.stamenCount; i++) {
+          const angle = (i / params.stamenCount) * Math.PI * 2;
+          const ringRadius = params.centerSize * (0.35 + (i % 2) * 0.35);
+          const tiltOut = 0.25 + (i % 3) * 0.15;
+
+          const stamenHolder = new THREE.Group();
+          stamenHolder.position.set(Math.sin(angle) * ringRadius, baseY + 1.5, Math.cos(angle) * ringRadius);
+          stamenHolder.rotation.order = 'YXZ';
+          stamenHolder.rotation.y = angle;
+          stamenHolder.rotation.x = tiltOut;
+
+          const stalkMesh = new THREE.Mesh(stalkGeo, centerMaterial);
+          const antherMesh = new THREE.Mesh(antherGeo, centerMaterial);
+          antherMesh.position.y = stalkHeight;
+
+          stamenHolder.add(stalkMesh);
+          stamenHolder.add(antherMesh);
+          group.add(stamenHolder);
+        }
+      }
+    }
+
+    function addStemAndLeaves(group, stemMaterial) {
+      const pegHeight = 4.5, pegRadius = 2.05;
+      const seed = params.stemSeed || 1.2;
+
+      // 1. Top snap-fit peg (clicks into the flower head socket)
+      // Only add top peg if connectors are enabled AND (Head is hidden OR printing parts separately)
+      if (params.useConnectors && !params.showHead) {
+        const topPegGeo = new THREE.CylinderGeometry(pegRadius * 0.92, pegRadius, pegHeight, 24);
+        topPegGeo.translate(0, pegHeight / 2, 0);
+        group.add(new THREE.Mesh(topPegGeo, stemMaterial));
+      }
+
+
+      // 2. Swollen calyx collar + Botanical Sepals tucked under the flower head
+      const collarGeo = new THREE.SphereGeometry(3.6, 20, 12);
+      collarGeo.scale(1, 0.55, 1);
+      collarGeo.translate(0, -0.8, 0);
+      group.add(new THREE.Mesh(collarGeo, stemMaterial));
+
+      if (params.sepalCount > 0) {
+        const sepLen = Math.min(18, params.petalLength * 0.55);
+        const sepWidth = 4.8;
+        const sepPlane = new THREE.PlaneGeometry(sepWidth, sepLen, 8, 12);
+        sepPlane.translate(0, sepLen / 2, 0);
+        const sPos = sepPlane.attributes.position;
+        for (let i = 0; i < sPos.count; i++) {
+          let sx = sPos.getX(i), sy = sPos.getY(i);
+          const v = Math.max(0, Math.min(1, sy / sepLen));
+          const u = Math.max(-1, Math.min(1, sx / (sepWidth / 2)));
+          const taper = 0.06 + 0.94 * Math.sin(v * Math.PI) * (1 - 0.65 * Math.pow(v, 2));
+          sx *= taper;
+          const droop = -Math.pow(v, 1.9) * (sepLen * 0.35);
+          const cup = Math.pow(u, 2) * 1.2 * taper;
+          sPos.setXYZ(i, sx, sy, droop + cup);
+        }
+        sepPlane.computeVertexNormals();
+        const solidSepalGeo = solidifySurface(sepPlane, Math.max(1.1, params.thickness));
+
+        for (let i = 0; i < params.sepalCount; i++) {
+          const sepalMesh = new THREE.Mesh(solidSepalGeo, stemMaterial);
+          const angle = (i / params.sepalCount) * Math.PI * 2 + seed * 0.5;
+          sepalMesh.position.set(Math.sin(angle) * 2.8, -0.6, Math.cos(angle) * 2.8);
+          sepalMesh.rotation.order = 'YXZ';
+          sepalMesh.rotation.y = angle;
+          sepalMesh.rotation.x = THREE.MathUtils.degToRad(78);
+          group.add(sepalMesh);
+        }
+      }
+
+      // 3. Seeded 3D Curved Stem Path (changes posture every Randomize click!)
+      const bend = params.stemBend;
+      const dir1 = seed * 2.1, dir2 = seed * 3.7 + 1.8;
+      const curvePts = [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(Math.cos(dir1) * bend, -params.stemLength * 0.33, Math.sin(dir1) * bend),
+        new THREE.Vector3(Math.cos(dir2) * bend * 0.85, -params.stemLength * 0.68, Math.sin(dir2) * bend * 0.85),
+        new THREE.Vector3(0, -params.stemLength, 0)
+      ];
+      const stemCurve = new THREE.CatmullRomCurve3(curvePts);
+      const tubularSegs = 44, radialSegs = 18;
+      const stemGeo = new THREE.TubeGeometry(stemCurve, tubularSegs, 2.45, radialSegs, false);
+
+      // Precompute leaf node heights so we can bulge swollen knuckles where leaves attach
+      const nodeHeights = [];
+      for (let k = 0; k < params.leafCount; k++) {
+        nodeHeights.push(0.24 + (k / Math.max(1, params.leafCount)) * 0.52);
+      }
+
+      const posAttr = stemGeo.attributes.position;
+      const centerPt = new THREE.Vector3();
+      for (let i = 0; i <= tubularSegs; i++) {
+        const t = i / tubularSegs;
+        stemCurve.getPointAt(t, centerPt);
+        let taper = 0.84 + 0.26 * t;
+        nodeHeights.forEach(nt => {
+          const dist = Math.abs(t - nt);
+          if (dist < 0.06) taper += 0.16 * Math.cos((dist / 0.06) * Math.PI * 0.5);
+        });
+
+        for (let j = 0; j <= radialSegs; j++) {
+          const idx = i * (radialSegs + 1) + j;
+          const ang = (j / radialSegs) * Math.PI * 2;
+          const rib = 1 + 0.06 * Math.cos(ang * 7) + 0.04 * Math.sin(t * 32 + ang * 3);
+          const vx = (posAttr.getX(idx) - centerPt.x) * taper * rib + centerPt.x;
+          const vz = (posAttr.getZ(idx) - centerPt.z) * taper * rib + centerPt.z;
+          posAttr.setXYZ(idx, vx, posAttr.getY(idx), vz);
+        }
+      }
+      stemGeo.computeVertexNormals();
+      group.add(new THREE.Mesh(stemGeo, stemMaterial));
+
+      // 4. Optional Botanical Thorns scattered along the stem
+      const thornCount = params.thornCount || 0;
+      if (thornCount > 0) {
+        const thornGeo = new THREE.ConeGeometry(1.1, 3.6, 8);
+        thornGeo.translate(0, 1.8, 0);
+        thornGeo.rotateX(THREE.MathUtils.degToRad(112)); // Hooked downward like rose prickles
+        const thornPt = new THREE.Vector3();
+        for (let i = 0; i < thornCount; i++) {
+          const t = 0.12 + ((i + 0.5) / thornCount) * 0.76;
+          stemCurve.getPointAt(t, thornPt);
+          const thornMesh = new THREE.Mesh(thornGeo, stemMaterial);
+          const rotY = i * 2.39996 + seed; // Golden-angle spiral distribution
+          thornMesh.position.set(thornPt.x + Math.sin(rotY) * 1.8, thornPt.y, thornPt.z + Math.cos(rotY) * 1.8);
+          thornMesh.rotation.y = rotY;
+          group.add(thornMesh);
+        }
+      }
+      // 5. Bottom snap-fit peg (clicks straight into the planter pot socket!)
+      if (params.useConnectors && !params.showPot) {
+        const botPegGeo = new THREE.CylinderGeometry(pegRadius, pegRadius * 0.92, pegHeight, 24);
+        botPegGeo.translate(0, -params.stemLength - pegHeight / 2, 0);
+        group.add(new THREE.Mesh(botPegGeo, stemMaterial));
+      } else {
+        const flatEndGeo = new THREE.CylinderGeometry(2.65, 2.5, 1.2, 24);
+        flatEndGeo.translate(0, -params.stemLength - 0.6, 0);
+        group.add(new THREE.Mesh(flatEndGeo, stemMaterial));
+      }
+
+
+      // 6. Curved Leaf Petioles & Twisted Serrated Leaves
+      // 6. Multi-Species Leaf Blade Geometry Builder
+      if (params.leafCount > 0) {
+        const style = params.leafStyle || 'serrated';
+        const leafLen = style === 'lance' ? Math.min(38, params.stemLength * 0.58) : Math.min(30, params.stemLength * 0.45);
+        const leafWidth = style === 'lance' ? leafLen * 0.24 : (style === 'heart' ? leafLen * 0.78 : leafLen * 0.56);
+
+        const leafPlane = new THREE.PlaneGeometry(leafWidth, leafLen, 14, 22);
+        leafPlane.translate(0, leafLen / 2, 0);
+
+        const pos = leafPlane.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          let lx = pos.getX(i), ly = pos.getY(i);
+          const v = Math.max(0, Math.min(1, ly / leafLen));
+          const u = Math.max(-1, Math.min(1, lx / (leafWidth / 2)));
+
+          let shapeFactor = 0.07 + 0.93 * Math.sin(Math.pow(v, 0.7) * Math.PI) * (1 - 0.35 * v);
+
+          if (style === 'serrated') {
+            const teeth = v > 0.15 && v < 0.92 ? 1 + 0.13 * Math.sin(v * 46) : 1;
+            shapeFactor *= teeth;
+          } else if (style === 'lance') {
+            shapeFactor = 0.08 + 0.92 * Math.sin(Math.pow(v, 0.55) * Math.PI) * (1 - 0.45 * v);
+          } else if (style === 'heart') {
+            shapeFactor = 0.12 + 0.88 * Math.sin(Math.pow(v, 0.48) * Math.PI);
+            if (v < 0.24) {
+              ly += (1 - Math.min(1, Math.abs(u) * 1.4)) * ((0.24 - v) / 0.24) * (leafLen * 0.18);
+            }
+          } else if (style === 'fern') {
+            const lobeWave = 0.38 + 0.62 * Math.abs(Math.sin(v * 24));
+            shapeFactor = (0.06 + 0.94 * Math.sin(v * Math.PI)) * lobeWave;
+          }
+
+          lx *= shapeFactor;
+
+          const midribFold = Math.pow(Math.abs(u), 0.75) * (style === 'lance' ? 1.4 : 2.2) * shapeFactor;
+          const archCurve = -Math.pow(v, 1.7) * (leafLen * (style === 'lance' ? 0.34 : 0.25));
+          const tipDrop = -Math.pow(v, 3.5) * 3.5;
+          let lz = midribFold + archCurve + tipDrop;
+
+          const rollAngle = Math.sin(v * Math.PI) * (style === 'lance' ? 0.36 : 0.24);
+          const rotX = lx * Math.cos(rollAngle) - lz * Math.sin(rollAngle);
+          const rotZ = lx * Math.sin(rollAngle) + lz * Math.cos(rollAngle);
+          pos.setXYZ(i, rotX, ly, rotZ);
+        }
+
+        leafPlane.computeVertexNormals();
+        const solidLeafGeo = solidifySurface(leafPlane, Math.max(1.2, params.thickness));
+        const petioleLen = params.leafLayout === 'basal' ? 3.5 : 6.5;
+        const petioleCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, 2.0, petioleLen * 0.5),
+          new THREE.Vector3(0, 3.0, petioleLen)
+        ]);
+        const petioleGeo = new THREE.TubeGeometry(petioleCurve, 10, 0.95, 8, false);
+
+        const layout = params.leafLayout || 'spiral';
+        const attachPt = new THREE.Vector3();
+
+        function placeLeafBranch(tHeight, angleY, tiltDeg, scaleVal) {
+          stemCurve.getPointAt(tHeight, attachPt);
+          const holder = new THREE.Group();
+          holder.position.copy(attachPt);
+          holder.rotation.y = angleY;
+
+          holder.add(new THREE.Mesh(petioleGeo, stemMaterial));
+
+          const leafMesh = new THREE.Mesh(solidLeafGeo, stemMaterial);
+          leafMesh.position.set(0, 2.9, petioleLen - 0.5);
+          leafMesh.rotation.x = THREE.MathUtils.degToRad(tiltDeg);
+          leafMesh.scale.set(scaleVal, scaleVal, scaleVal);
+          holder.add(leafMesh);
+          group.add(holder);
+        }
+
+        for (let i = 0; i < params.leafCount; i++) {
+          const tNode = nodeHeights[i];
+          const baseScale = 0.78 + ((i + Math.floor(seed)) % 2) * 0.22;
+
+          if (layout === 'spiral') {
+            placeLeafBranch(tNode, i * 2.39996 + seed * 1.3, 58, baseScale);
+          } else if (layout === 'opposite') {
+            const pairAngle = i * (Math.PI * 0.5) + seed;
+            placeLeafBranch(tNode, pairAngle, 60, baseScale * 0.9);
+            placeLeafBranch(tNode, pairAngle + Math.PI, 60, baseScale * 0.9);
+          } else if (layout === 'basal') {
+            const basalT = 0.88 + (i % 2) * 0.05;
+            const ringAngle = (i / params.leafCount) * Math.PI * 2 + seed;
+            placeLeafBranch(basalT, ringAngle, 72, baseScale * 1.05);
+          } else if (layout === 'whorled') {
+            for (let w = 0; w < 3; w++) {
+              const whorlAngle = (w / 3) * Math.PI * 2 + i * 0.6 + seed;
+              placeLeafBranch(tNode, whorlAngle, 62, baseScale * 0.85);
+            }
+          }
+        }
+      }
+    }
+
+    function addPlanterPot(group, potMaterial) {
+      const h = params.potHeight || 38;
+      const topR = params.potRadius || 24;
+      const botR = topR * 0.72;
+      const baseY = -params.stemLength;
+
+      // Sculpted ceramic-style pot with recessed foot, curved belly, rolled rim & soil mound
+      const profilePts = [
+        new THREE.Vector2(0, 0),
+        new THREE.Vector2(botR * 0.88, 0),
+        new THREE.Vector2(botR * 0.92, 2.0),         // Recessed base foot
+        new THREE.Vector2(botR, 2.5),
+        new THREE.Vector2(topR * 0.94, h - 4.5),     // Tapered body wall
+        new THREE.Vector2(topR * 1.04, h - 3.5),     // Rolled collar lip
+        new THREE.Vector2(topR * 1.04, h),           // Top rim
+        new THREE.Vector2(topR * 0.88, h),           // Inner rim thickness
+        new THREE.Vector2(topR * 0.85, h - 2.5),     // Recessed soil dish
+        new THREE.Vector2(4.5, h - 0.5)              // Gentle soil mound toward stem
+      ];
+
+      const needsPotHole = params.useConnectors && !params.showStem && !params.showHead;
+      if (needsPotHole) {
+        profilePts.push(
+          new THREE.Vector2(2.2, h - 0.5),           // 4.4mm snap-fit socket rim
+          new THREE.Vector2(2.2, h - 5.2),           // Socket depth
+          new THREE.Vector2(0, h - 5.2)              // Socket floor
+        );
+      } else {
+        profilePts.push(new THREE.Vector2(0, h));    // Solid domed soil mound when connectors are off
+      }
+
+      const ribs = params.potRibs || 0;
+      const radialSegs = Math.max(48, ribs * 6);
+      const potGeo = new THREE.LatheGeometry(profilePts, radialSegs);
+
+      if (ribs > 0) {
+        const pos = potGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+          const dist = Math.hypot(px, pz);
+          if (dist > botR * 0.85 && py > 2.8 && py < h - 4.2) {
+            const ang = Math.atan2(pz, px);
+            const ribWave = 1 + 0.04 * Math.cos(ang * ribs);
+            pos.setXYZ(i, px * ribWave, py, pz * ribWave);
+          }
+        }
+        potGeo.computeVertexNormals();
+      }
+
+      const potMesh = new THREE.Mesh(potGeo, potMaterial);
+      potMesh.position.y = baseY - h;
+      group.add(potMesh);
+    }
+
+
+    let autoFitPending = true;
+
+    function buildFlower() {
+      while (flowerGroup.children.length > 0) {
+        const item = flowerGroup.children[0];
+        if (item.geometry) item.geometry.dispose();
+        flowerGroup.remove(item);
+      }
+
+      const petalMaterial = new THREE.MeshStandardMaterial({ color: params.color, roughness: 0.38, metalness: 0.08 });
+      const centerMaterial = new THREE.MeshStandardMaterial({ color: params.centerColor, roughness: 0.5, metalness: 0.05 });
+      const stemMaterial = new THREE.MeshStandardMaterial({ color: params.stemColor, roughness: 0.45, metalness: 0.05 });
+      const potMaterial = new THREE.MeshStandardMaterial({ color: params.potColor, roughness: 0.65, metalness: 0.05 });
+
+      const showHead = params.showHead;
+      const showStem = params.showStem;
+      const showPot = params.showPot;
+
+      if (showHead) {
+        const petalGeo = createSolidPetalGeometry();
+        const socketHeight = 5.2;
+
+        // Sculpted botanical receptacle cup (rounded outside, 4.4mm snap-fit hole inside)
+        const needsHeadHole = params.useConnectors && !showStem;
+        const cupProfile = needsHeadHole ? [
+          new THREE.Vector2(2.2, 0),
+          new THREE.Vector2(3.4, 0),
+          new THREE.Vector2(5.4, socketHeight * 0.55),
+          new THREE.Vector2(6.2, socketHeight),
+          new THREE.Vector2(0, socketHeight),
+          new THREE.Vector2(0, socketHeight - 0.6),
+          new THREE.Vector2(2.2, socketHeight - 0.6)
+        ] : [
+          new THREE.Vector2(0, 0),
+          new THREE.Vector2(3.4, 0),
+          new THREE.Vector2(5.4, socketHeight * 0.55),
+          new THREE.Vector2(6.2, socketHeight),
+          new THREE.Vector2(0, socketHeight)
+        ];
+
+        const cupGeo = new THREE.LatheGeometry(cupProfile, 36);
+        // Use stemMaterial (green) so the base looks like a natural calyx cup!
+        flowerGroup.add(new THREE.Mesh(cupGeo, stemMaterial));
+
+        const petalBaseY = socketHeight - 0.4;
+
+        for (let i = 0; i < params.petalCount; i++) {
+          const fraction = i / params.petalCount;
+          const petalMesh = new THREE.Mesh(petalGeo, petalMaterial);
+          const theta = THREE.MathUtils.degToRad(i * params.spiralAngle);
+          const tiltAngle = THREE.MathUtils.degToRad(15 + fraction * params.spreadAngle);
+          const scaleVal = 0.45 + fraction * 0.55;
+          const radialOffset = fraction * 3.2;
+
+          petalMesh.position.set(Math.sin(theta) * radialOffset, petalBaseY, Math.cos(theta) * radialOffset);
+          petalMesh.rotation.order = 'YXZ';
+          petalMesh.rotation.y = theta;
+          petalMesh.rotation.x = tiltAngle;
+          petalMesh.scale.set(scaleVal, scaleVal, scaleVal);
+          flowerGroup.add(petalMesh);
+        }
+
+        const centerGroup = new THREE.Group();
+        centerGroup.position.y = petalBaseY;
+        addFlowerCenter(centerGroup, centerMaterial);
+        flowerGroup.add(centerGroup);
+      }
+
+
+      if (showStem) {
+        addStemAndLeaves(flowerGroup, stemMaterial);
+      }
+
+      if (showPot) {
+        const potGroup = new THREE.Group();
+        addPlanterPot(potGroup, potMaterial);
+        // If Stem is hidden while Head is shown, snap the pot directly under the flower head!
+        if (!showStem && showHead) {
+          potGroup.position.y = params.stemLength;
+        }
+        flowerGroup.add(potGroup);
+      }
+
+
+      // 1. Reset position first so bounding box measures raw geometry accurately
+      flowerGroup.position.set(0, 0, 0);
+      flowerGroup.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(flowerGroup);
+      const sizeVec = new THREE.Vector3();
+      box.getSize(sizeVec);
+
+      // 2. Shift the active model upward so its bottom sits flush on Y = 0 (the grid build plate)
+      flowerGroup.position.y = -box.min.y;
+      flowerGroup.updateMatrixWorld(true);
+
+      // 3. Re-center the camera vertically on the middle of the active part
+      // Re-center the camera vertically on the middle of the active part
+      camTarget.set(0, sizeVec.y * 0.5, 0);
+
+      if (autoFitPending) {
+        const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
+        const fovRad = THREE.MathUtils.degToRad(camera.fov);
+        // Fit the full model comfortably inside the vertical viewport with 35% breathing room
+        camDist = Math.max(45, Math.min(260, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.45));
+        autoFitPending = false;
+      }
+      updateCam();
+
+      document.getElementById('dims').textContent = `Size: ${sizeVec.x.toFixed(1)} x ${sizeVec.z.toFixed(1)} x ${sizeVec.y.toFixed(1)} mm`;
+
+    }
+
+
+    document.getElementById('exportBtn').onclick = () => {
+      const savedY = flowerGroup.position.y;
+      flowerGroup.rotation.x = Math.PI / 2;
+      flowerGroup.position.set(0, 0, savedY); // Keeps bottom of part flush at Z = 0 in slicer
+      flowerGroup.updateMatrixWorld(true);
+
+
+      let triangleCount = 0;
+      flowerGroup.traverse(node => {
+        if (node.isMesh) {
+          const geo = node.geometry;
+          triangleCount += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+        }
+      });
+
+      const buffer = new ArrayBuffer(84 + triangleCount * 50);
+      const view = new DataView(buffer);
+      view.setUint32(80, triangleCount, true);
+
+      let offset = 84;
+      const verts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+      const edge1 = new THREE.Vector3(), edge2 = new THREE.Vector3();
+
+      flowerGroup.traverse(node => {
+        if (!node.isMesh) return;
+        const pos = node.geometry.attributes.position;
+        const idx = node.geometry.index;
+        const total = idx ? idx.count : pos.count;
+
+        for (let i = 0; i < total; i += 3) {
+          for (let j = 0; j < 3; j++) {
+            const vIndex = idx ? idx.getX(i + j) : i + j;
+            verts[j].fromBufferAttribute(pos, vIndex).applyMatrix4(node.matrixWorld);
+          }
+          edge1.subVectors(verts[1], verts[0]).cross(edge2.subVectors(verts[2], verts[0])).normalize();
+          [edge1, ...verts].forEach(pt => {
+            view.setFloat32(offset, pt.x, true);
+            view.setFloat32(offset + 4, pt.y, true);
+            view.setFloat32(offset + 8, pt.z, true);
+            offset += 12;
+          });
+          view.setUint16(offset, 0, true);
+          offset += 2;
+        }
+      });
+
+      flowerGroup.rotation.x = 0;
+      flowerGroup.position.set(0, savedY, 0);
+      flowerGroup.updateMatrixWorld(true);
+
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([buffer]));
+      const activeParts = ['Head', 'Stem', 'Pot'].filter(p => params['show' + p]).join('-').toLowerCase();
+      link.download = `floraforge-${activeParts}.stl`;
+      link.click();
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    buildFlower();
+    (function renderLoop() { requestAnimationFrame(renderLoop); renderer.render(scene, camera); })();
+  </script>
+</body>
+
+</html>
