@@ -216,9 +216,20 @@ button:active {
   cursor: pointer;
 }
 
-.accent-pink { accent-color: #ff4d79; cursor: pointer; }
-.accent-green { accent-color: #22c55e; cursor: pointer; }
-.accent-slate { accent-color: #e2e8f0; cursor: pointer; }
+.accent-pink {
+  accent-color: #ff4d79;
+  cursor: pointer;
+}
+
+.accent-green {
+  accent-color: #22c55e;
+  cursor: pointer;
+}
+
+.accent-slate {
+  accent-color: #e2e8f0;
+  cursor: pointer;
+}
 
 .color-picker-group {
   display: flex;
