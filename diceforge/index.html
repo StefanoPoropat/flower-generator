@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DiceForge 3D — Parametric D&amp;D &amp; Custom Dice Studio</title>
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../shared/jszip.min.js" defer></script>
+    <script src="../shared/three.min.js" defer></script>
+    <script type="module" src="./app.js"></script>
+</head>
+
+<body>
+    <header id="topbar">
+        <div class="brand">
+            <a href="../index.html" style="color:#94a3b8; text-decoration:none; font-size:13px; margin-right:6px;">←
+                Hub</a>
+            🎲 DiceForge 3D <span class="badge">Polyhedral &amp; Custom N</span>
+        </div>
+        <div id="dims">Size: -- × -- × -- mm</div>
+    </header>
+
+    <aside id="sidebar">
+        <div class="scroll-area">
+            <div class="section-title">Dice Presets &amp; Test Roll</div>
+            <div class="preset-grid" id="presets"></div>
+
+            <div class="section-title">Die Selection &amp; Plate Mode</div>
+            <div class="control-card">
+                <span>Full 7-Die D&amp;D Set Plate</span>
+                <input type="checkbox" id="chkFullSet" class="checkbox-lg accent-pink" />
+            </div>
+
+            <div class="control-card" id="standardDieRow">
+                <span class="nowrap">Standard Die</span>
+                <select id="dieType">
+                    <option value="d20" selected>d20 (Icosahedron)</option>
+                    <option value="d12">d12 (Dodecahedron)</option>
+                    <option value="d10">d10 (Pentagonal Trapezohedron)</option>
+                    <option value="d100">d% (00–90 Percentile)</option>
+                    <option value="d8">d8 (Octahedron)</option>
+                    <option value="d6">d6 (Cube)</option>
+                    <option value="d4">d4 (Tetrahedron)</option>
+                    <option value="d4-crystal">d4 (Crystal Prism)</option>
+                </select>
+            </div>
+
+            <div class="control-card">
+                <span>Custom N-Sided Die</span>
+                <input type="checkbox" id="chkCustomN" class="checkbox-lg accent-pink" />
+            </div>
+
+            <div id="customNControls" style="display: none;">
+                <div class="control-card">
+                    <span class="nowrap">Number of Faces (3–100)</span>
+                    <input type="number" id="customFaces" min="3" max="100" step="1" value="14"
+                        style="width:74px; background:#1e212b; color:#fff; border:1px solid rgba(255,255,255,0.16); border-radius:6px; padding:4px 8px; font-size:12px; text-align:right;" />
+                </div>
+                <div class="control-card">
+                    <span class="nowrap">Custom Shape</span>
+                    <select id="customShape">
+                        <option value="trapezohedron">Crystal / Trapezohedron</option>
+                        <option value="barrel">Barrel / Prism Roller</option>
+                        <option value="geodesic">Geodesic Sphere-Cut</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="section-title">Filament Colors</div>
+            <div class="control-card">
+                <span>Die Body / Numbers</span>
+                <div class="color-picker-group">
+                    <input type="color" id="bodyColorPicker" value="#1e293b" title="Die Body Color" />
+                    <input type="color" id="numColorPicker" value="#f59e0b" title="Number Inlay Color" />
+                </div>
+            </div>
+
+            <div class="control-card">
+                <span>Advanced Controls</span>
+                <input type="checkbox" id="chkAdvanced" class="checkbox-lg accent-pink" />
+            </div>
+
+            <details class="drawer" open>
+                <summary>Geometry &amp; Scale</summary>
+                <div class="drawer-body">
+                    <div id="sliders-geometry"></div>
+                </div>
+            </details>
+
+            <details class="drawer">
+                <summary>Numbers, Font &amp; Engravings</summary>
+                <div class="drawer-body">
+                    <div class="control-card">
+                        <span class="nowrap">Number Style</span>
+                        <select id="fontStyle">
+                            <option value="classic">Classic Serif (D&amp;D)</option>
+                            <option value="modern">Bold Geometric</option>
+                            <option value="runic">Sharp Fantasy / Runic</option>
+                        </select>
+                    </div>
+                    <div class="control-card">
+                        <span class="nowrap">Max Roll Icon</span>
+                        <select id="maxSymbol">
+                            <option value="number">Standard Number (e.g. 20)</option>
+                            <option value="star">Crit Star (★)</option>
+                            <option value="crown">Crit Crown (♛)</option>
+                        </select>
+                    </div>
+                    <div id="sliders-numbers"></div>
+                </div>
+            </details>
+
+            <details class="drawer">
+                <summary>Build Plate &amp; Print Setup</summary>
+                <div class="drawer-body">
+                    <div class="control-card">
+                        <span>Include Flush Number Inlays</span>
+                        <input type="checkbox" id="chkInlays" class="checkbox-lg accent-pink" checked />
+                    </div>
+                    <div id="sliders-plate"></div>
+                </div>
+            </details>
+        </div>
+
+        <footer class="footer">
+            <div class="breeze-row">
+                <span>🎲 Slow Turntable Preview</span>
+                <input type="checkbox" id="chkTurntable" class="accent-pink" />
+            </div>
+            <div class="recipe-grid">
+                <button id="saveRecipeBtn" class="pill-btn btn-sm">💾 Save Recipe</button>
+                <button id="loadRecipeBtn" class="pill-btn btn-sm">📂 Load Recipe</button>
+            </div>
+            <input type="file" id="recipeFileInput" accept=".json" hidden />
+            <div class="export-grid">
+                <button id="export3mfBtn" class="primary-btn">🎨 Export .3MF</button>
+                <button id="exportStlBtn" class="stl-btn">⬇ .STL</button>
+            </div>
+        </footer>
+    </aside>
+
+    <div id="hint">Left-Drag: 360° Orbit • Right-Drag: Pan Up/Down • Scroll: Zoom</div>
+    <div id="toast" class="toast"></div>
+</body>
+
+</html>

@@ -55,8 +55,8 @@ const state = {
     thornCount: 4,
     thornRotation: 0,
     potMode: 'hollow',
-    drainagePattern: 'center-ring',
-    drainageCount: 5,
+    drainagePattern: 'ring',
+    drainageCount: 6,
     drainageRadius: 2.4,
     drainageRotation: 0,
     potHeight: 38,
@@ -84,7 +84,7 @@ const PRESETS = {
         leafLayout: 'spiral', leafletCount: 5, leafRotation: 0, leafHeight: 0.0,
         sideBuds: 1, branchAngle: 42, branchRotation: 45, branchHeight: 0.0,
         barkRoughness: 0.15, barkDepth: 1.0, thornCount: 5, thornRotation: 0,
-        potMode: 'hollow-insert', drainagePattern: 'center-ring', drainageCount: 5, drainageRadius: 2.4
+        potMode: 'hollow', drainagePattern: 'center-ring', drainageCount: 5, drainageRadius: 2.4
     },
     'Wild Daisy': {
         color: '#ffffff', centerColor: '#f59e0b', tipStyle: 'round', centerStyle: 'seeds',
@@ -808,7 +808,7 @@ function randomizeSpecies() {
     if (!keepPot) {
         Object.assign(state, {
             potMode: pickRandom(['hollow', 'hollow-insert', 'solid']),
-            drainagePattern: pickRandom(['center-ring', 'ring', 'center', 'grid', 'spiral']),
+            drainagePattern: pickRandom(['ring', 'double-ring', 'cross']),
             drainageCount: pickRandom([0, 1, 4, 5, 6, 8, 9]),
             drainageRadius: +(1.8 + Math.random() * 1.4).toFixed(1),
             drainageRotation: Math.floor(Math.random() * 72) * 5,

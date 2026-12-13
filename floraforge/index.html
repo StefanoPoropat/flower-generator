@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FloraForge 3D — Parametric Flower Studio</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <script src="../shared/jszip.min.js" defer></script>
+  <script src="../shared/three.min.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+
+<body>
+  <header id="topbar">
+    <div class="brand">🌸 FloraForge 3D <span class="badge">Studio Beta</span></div>
+    <div id="dims">Size: -- × -- × -- mm</div>
+  </header>
+
+  <aside id="sidebar">
+    <div class="scroll-area">
+      <div class="section-title">Quick Presets</div>
+      <div class="preset-grid" id="presets"></div>
+
+      <div class="control-card">
+        <span>Randomize Scope</span>
+        <select id="randomScope">
+          <option value="all">Everything (Full Design)</option>
+          <option value="keep-pot-height">Keep Pot &amp; Height</option>
+          <option value="keep-pot">Keep Current Pot</option>
+          <option value="flower-only">Flower Head Only</option>
+          <option value="stem-only">Stem &amp; Foliage Only</option>
+        </select>
+      </div>
+
+
+      <div class="section-title">Active Parts & Filament</div>
+      <div class="control-card column-layout">
+        <span class="sub-label">Modular Parts (View & Export)</span>
+        <div class="part-toggle-grid">
+          <label class="part-checkbox">
+            <input type="checkbox" id="chkHead" class="accent-pink" checked /> Head
+          </label>
+          <label class="part-checkbox">
+            <input type="checkbox" id="chkStem" class="accent-green" checked /> Stem
+          </label>
+          <label class="part-checkbox">
+            <input type="checkbox" id="chkPot" class="accent-slate" checked /> Pot
+          </label>
+        </div>
+      </div>
+
+      <div class="control-card">
+        <span>Petals / Center / Stem / Pot</span>
+        <div class="color-picker-group">
+          <input type="color" id="colorPicker" value="#ff4d79" title="Petal Color" />
+          <input type="color" id="centerColorPicker" value="#fbbf24" title="Center Color" />
+          <input type="color" id="stemColorPicker" value="#22c55e" title="Stem Color" />
+          <input type="color" id="potColorPicker" value="#e2e8f0" title="Pot Color" />
+        </div>
+      </div>
+
+      <div class="control-card">
+        <span>Snap-Fit Pegs & Sockets</span>
+        <input type="checkbox" id="chkConnectors" class="checkbox-lg accent-pink" checked />
+      </div>
+
+      <div class="control-card">
+        <span>Advanced Controls</span>
+        <input type="checkbox" id="chkAdvanced" class="checkbox-lg accent-pink" />
+      </div>
+
+      <details class="drawer" open>
+        <summary>Flower Head &amp; Petals</summary>
+        <div class="drawer-body">
+          <div class="control-card">
+            <span>Tip Profile</span>
+            <select id="tipStyle">
+              <option value="round">Rounded (Classic)</option>
+              <option value="pointed">Pointed (Star / Lily)</option>
+              <option value="heart">Heart-Notched (Sakura)</option>
+              <option value="serrated">Serrated / Fringed</option>
+            </select>
+          </div>
+          <div class="control-card">
+            <span>Center Type</span>
+            <select id="centerStyle">
+              <option value="seeds">Fibonacci Seed Dome</option>
+              <option value="stamens">Spiky Stamens</option>
+              <option value="none">None (Open Core)</option>
+            </select>
+          </div>
+          <div id="sliders-head"></div>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>Bouquet &amp; Arrangement</summary>
+        <div class="drawer-body">
+          <div class="control-card">
+            <span class="nowrap">Bouquet Variety</span>
+            <select id="bouquetVariety">
+              <option value="uniform">Identical Stems</option>
+              <option value="presets">Mixed Presets</option>
+              <option value="wild">Wild Garden Mix</option>
+              <option value="custom">Custom Mix (Edited)</option>
+            </select>
+          </div>
+          <div id="sliders-bouquet"></div>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>Stem, Foliage &amp; Bark</summary>
+        <div class="drawer-body">
+          <div class="control-card">
+            <span class="nowrap">Leaf Species</span>
+            <select id="leafStyle">
+              <option value="serrated">Serrated Rose</option>
+              <option value="lance">Long Slender (Lily)</option>
+              <option value="heart">Broad Heart (Monstera)</option>
+              <option value="fern">Segmented Fern Frond</option>
+            </select>
+          </div>
+          <div class="control-card">
+            <span class="nowrap">Arrangement</span>
+            <select id="leafLayout">
+              <option value="spiral">Spiral Alternate</option>
+              <option value="opposite">Opposite Pairs</option>
+              <option value="basal">Basal Rosette</option>
+              <option value="whorled">Whorled Crown (3x)</option>
+            </select>
+          </div>
+          <div class="control-card">
+            <span class="nowrap">Leaflets / Branch</span>
+            <select id="leafletCount">
+              <option value="1">Single Blade (1)</option>
+              <option value="3">Trifoliate (3)</option>
+              <option value="5">Pinnate Rose (5)</option>
+            </select>
+          </div>
+          <div id="sliders-stem"></div>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>Planter Pot &amp; Base</summary>
+        <div class="drawer-body">
+          <div class="control-card">
+            <span class="nowrap">Pot Interior</span>
+            <select id="potMode">
+              <option value="hollow">Real Hollow Pot</option>
+              <option value="hollow-insert">Hollow + Stem Disc</option>
+              <option value="solid">Solid Weighted Stand</option>
+            </select>
+          </div>
+          <div class="control-card">
+            <span class="nowrap">Drainage Pattern</span>
+            <select id="drainagePattern">
+              <option value="ring">Outer Ring</option>
+              <option value="double-ring">Double Ring</option>
+              <option value="cross">Radial Star / Cross</option>
+            </select>
+          </div>
+          <div id="sliders-pot"></div>
+        </div>
+      </details>
+    </div>
+
+    <footer class="footer">
+      <div class="breeze-row">
+        <span>🌬️ Gentle Breeze Animation</span>
+        <input type="checkbox" id="chkBreeze" class="accent-pink" checked />
+      </div>
+      <div class="recipe-grid">
+        <button id="saveRecipeBtn" class="pill-btn btn-sm">💾 Save Recipe</button>
+        <button id="loadRecipeBtn" class="pill-btn btn-sm">📂 Load Recipe</button>
+      </div>
+      <input type="file" id="recipeFileInput" accept=".json" hidden />
+      <div class="export-grid">
+        <button id="export3mfBtn" class="primary-btn">🎨 Export .3MF</button>
+        <button id="exportStlBtn" class="stl-btn">⬇ .STL</button>
+      </div>
+    </footer>
+  </aside>
+
+  <div id="hint">Left-Drag: 360° Orbit • Right-Drag: Pan Up/Down • Scroll: Zoom</div>
+  <div id="toast" class="toast"></div>
+</body>
+
+</html>

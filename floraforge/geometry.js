@@ -947,70 +947,64 @@ export function getBouquetTransforms(params) {
  * Automatically clamps positions safely inside `maxFloorRadius` so holes never breach the pot walls.
  */
 function getDrainageHolePositions(params, maxFloorRadius) {
-    const count = Math.max(0, Math.min(12, Number(params.drainageCount ?? 1)));
+    const count = Math.max(0, Math.min(12, Number(params.drainageCount ?? 4)));
     if (count === 0) return [];
 
-    const holeR = Math.max(1.2, Math.min(4.5, Number(params.drainageRadius ?? 2.6)));
-    const pattern = params.drainagePattern || 'center-ring';
+    const holeR = Math.max(1.2, Math.min(4.2, Number(params.drainageRadius ?? 2.4)));
+    const pattern = params.drainagePattern || 'ring';
     const rotRad = THREE.MathUtils.degToRad(params.drainageRotation || 0);
-    const safeOuterR = Math.max(0, maxFloorRadius - holeR - 1.8);
+
+    // Keep a solid center pad (radius ~4.5mm) so the center stem never sits over a drain hole
+    const minClearCenterR = 4.5 + holeR;
+    const safeOuterR = Math.max(minClearCenterR, maxFloorRadius - holeR - 1.8);
 
     const rotatePt = (x, z) => ({
         x: x * Math.cos(rotRad) - z * Math.sin(rotRad),
         z: x * Math.sin(rotRad) + z * Math.cos(rotRad)
     });
 
-    if (count === 1 || pattern === 'center' || safeOuterR < holeR * 2.2) {
-        return [{ x: 0, z: 0, r: Math.min(holeR, Math.max(1.2, maxFloorRadius - 1.8)) }];
-    }
-
     const holes = [];
 
-    if (pattern === 'ring') {
-        const ringR = Math.min(safeOuterR, Math.max(holeR * 2.1, safeOuterR * 0.72));
+    if (pattern === 'ring' || count <= 3 || safeOuterR - minClearCenterR < holeR * 2.2) {
+        const ringR = Math.max(minClearCenterR, safeOuterR * 0.78);
         for (let i = 0; i < count; i++) {
             const a = (i / count) * Math.PI * 2;
             const pt = rotatePt(Math.sin(a) * ringR, Math.cos(a) * ringR);
             holes.push({ x: pt.x, z: pt.z, r: holeR });
         }
-    } else if (pattern === 'center-ring') {
-        holes.push({ x: 0, z: 0, r: holeR });
-        const outerCount = count - 1;
-        const ringR = Math.min(safeOuterR, Math.max(holeR * 2.5, safeOuterR * 0.74));
+    } else if (pattern === 'double-ring') {
+        const innerCount = Math.max(2, Math.floor(count / 3));
+        const outerCount = count - innerCount;
+        const innerR = Math.max(minClearCenterR, safeOuterR * 0.48);
+        const outerR = Math.max(innerR + holeR * 2.3, safeOuterR * 0.86);
+
+        for (let i = 0; i < innerCount; i++) {
+            const a = (i / innerCount) * Math.PI * 2;
+            const pt = rotatePt(Math.sin(a) * innerR, Math.cos(a) * innerR);
+            holes.push({ x: pt.x, z: pt.z, r: holeR * 0.9 });
+        }
         for (let i = 0; i < outerCount; i++) {
-            const a = (i / outerCount) * Math.PI * 2;
-            const pt = rotatePt(Math.sin(a) * ringR, Math.cos(a) * ringR);
+            const a = (i / outerCount) * Math.PI * 2 + (Math.PI / outerCount);
+            const pt = rotatePt(Math.sin(a) * outerR, Math.cos(a) * outerR);
             holes.push({ x: pt.x, z: pt.z, r: holeR });
         }
-    } else if (pattern === 'grid') {
-        const gridDim = Math.ceil(Math.sqrt(count));
-        const spacing = Math.max(holeR * 2.4, (safeOuterR * 1.45) / Math.max(1, gridDim - 1));
-        const candidates = [];
-        const halfSpan = ((gridDim - 1) * spacing) / 2;
+    } else if (pattern === 'cross') {
+        // Symmetric radial arms (2, 3, 4, or 6 arms) with a solid center pad
+        const armCount = count % 4 === 0 ? 4 : (count % 3 === 0 ? 3 : (count % 2 === 0 ? 2 : 4));
+        const perArm = Math.ceil(count / armCount);
+        const rStart = minClearCenterR;
+        const rEnd = Math.max(rStart, safeOuterR * 0.88);
+        let placed = 0;
 
-        for (let gx = 0; gx < gridDim; gx++) {
-            for (let gz = 0; gz < gridDim; gz++) {
-                const px = gx * spacing - halfSpan;
-                const pz = gz * spacing - halfSpan;
-                const dist = Math.hypot(px, pz);
-                if (dist <= safeOuterR + 0.01) {
-                    candidates.push({ px, pz, dist });
-                }
+        for (let step = 0; step < perArm && placed < count; step++) {
+            const frac = perArm === 1 ? 0.5 : step / (perArm - 1);
+            const rDist = rStart + frac * (rEnd - rStart);
+            for (let arm = 0; arm < armCount && placed < count; arm++) {
+                const a = (arm / armCount) * Math.PI * 2;
+                const pt = rotatePt(Math.sin(a) * rDist, Math.cos(a) * rDist);
+                holes.push({ x: pt.x, z: pt.z, r: holeR * 0.92 });
+                placed++;
             }
-        }
-
-        candidates.sort((a, b) => a.dist - b.dist);
-        candidates.slice(0, count).forEach(c => {
-            const pt = rotatePt(c.px, c.pz);
-            holes.push({ x: pt.x, z: pt.z, r: holeR });
-        });
-    } else if (pattern === 'spiral') {
-        for (let i = 0; i < count; i++) {
-            const frac = count === 1 ? 0 : i / (count - 1);
-            const rDist = Math.sqrt(frac) * safeOuterR * 0.92;
-            const a = i * GOLDEN_ANGLE_RAD;
-            const pt = rotatePt(Math.sin(a) * rDist, Math.cos(a) * rDist);
-            holes.push({ x: pt.x, z: pt.z, r: holeR });
         }
     }
 
