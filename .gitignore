@@ -1,2 +1,6 @@
 /file.txt
 a.html
+diceforge/failures/app.js
+diceforge/failures/dice-geometry.js
+diceforge/failures/exporters.js
+diceforge/failures/index.html
