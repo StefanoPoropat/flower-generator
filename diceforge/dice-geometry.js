@@ -1,432 +1,597 @@
-const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
+// Exact-Topology D&D & Custom N-Sided Die Geometry Engine
 
-function clipConvexPolyhedron(faces, planeNormal, planeOffset) {
-  const EPS = 1e-5;
-  const nextFaces = [];
-  const capEdges = [];
+const PHI = (1 + Math.sqrt(5)) / 2;
 
-  for (const poly of faces) {
-    const outVerts = [];
-    const len = poly.length;
-
-    for (let i = 0; i < len; i++) {
-      const curr = poly[i];
-      const next = poly[(i + 1) % len];
-      const dCurr = planeNormal.dot(curr) - planeOffset;
-      const dNext = planeNormal.dot(next) - planeOffset;
-
-      const currInside = dCurr <= EPS;
-      const nextInside = dNext <= EPS;
-
-      if (currInside) outVerts.push(curr.clone());
-
-      if ((currInside && !nextInside) || (!currInside && nextInside)) {
-        const t = dCurr / (dCurr - dNext);
-        outVerts.push(curr.clone().lerp(next, t));
-      }
-    }
-
-    const cleaned = [];
-    for (const v of outVerts) {
-      if (cleaned.length === 0 || cleaned[cleaned.length - 1].distanceToSquared(v) > 1e-8) {
-        cleaned.push(v);
-      }
-    }
-    if (cleaned.length > 1 && cleaned[0].distanceToSquared(cleaned[cleaned.length - 1]) <= 1e-8) {
-      cleaned.pop();
-    }
-
-    if (cleaned.length >= 3) {
-      nextFaces.push(cleaned);
-
-      for (let i = 0; i < cleaned.length; i++) {
-        const a = cleaned[i];
-        const b = cleaned[(i + 1) % cleaned.length];
-        if (Math.abs(planeNormal.dot(a) - planeOffset) <= 2e-4 &&
-            Math.abs(planeNormal.dot(b) - planeOffset) <= 2e-4) {
-          capEdges.push([b.clone(), a.clone()]);
-        }
-      }
-    }
+function normalizePolyhedronToRadius(verts, targetRadius) {
+  let maxR = 0;
+  for (const v of verts) {
+    const r = v.length();
+    if (r > maxR) maxR = r;
   }
-
-  if (capEdges.length >= 3) {
-    const capPoly = [capEdges[0][0], capEdges[0][1]];
-    const used = new Array(capEdges.length).fill(false);
-    used[0] = true;
-
-    for (let step = 1; step < capEdges.length; step++) {
-      const tail = capPoly[capPoly.length - 1];
-      let foundIdx = -1;
-      let bestDist = 1e-4;
-
-      for (let j = 0; j < capEdges.length; j++) {
-        if (used[j]) continue;
-        const d = tail.distanceToSquared(capEdges[j][0]);
-        if (d < bestDist) {
-          bestDist = d;
-          foundIdx = j;
-        }
-      }
-
-      if (foundIdx === -1) break;
-      used[foundIdx] = true;
-      const nextPt = capEdges[foundIdx][1];
-      if (nextPt.distanceToSquared(capPoly[0]) > 1e-8) {
-        capPoly.push(nextPt);
-      }
-    }
-
-    if (capPoly.length >= 3) {
-      const e1 = new THREE.Vector3().subVectors(capPoly[1], capPoly[0]);
-      const e2 = new THREE.Vector3().subVectors(capPoly[2], capPoly[0]);
-      if (e1.cross(e2).dot(planeNormal) < 0) {
-        capPoly.reverse();
-      }
-      nextFaces.push(capPoly);
-    }
-  }
-
-  return nextFaces;
+  const scale = maxR > 0 ? targetRadius / maxR : 1;
+  for (const v of verts) v.multiplyScalar(scale);
+  return verts;
 }
 
-function createBoundingBoxFaces(R) {
-  const p = [
-    new THREE.Vector3(-R, -R, -R),
-    new THREE.Vector3(R, -R, -R),
-    new THREE.Vector3(R, R, -R),
-    new THREE.Vector3(-R, R, -R),
-    new THREE.Vector3(-R, -R, R),
-    new THREE.Vector3(R, -R, R),
-    new THREE.Vector3(R, R, R),
-    new THREE.Vector3(-R, R, R)
-  ];
+function orientFacesOutward(verts, faces) {
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const center = new THREE.Vector3();
 
-  return [
-    [p[4], p[5], p[6], p[7]],
-    [p[1], p[0], p[3], p[2]],
-    [p[5], p[1], p[2], p[6]],
-    [p[0], p[4], p[7], p[3]],
-    [p[7], p[6], p[2], p[3]],
-    [p[0], p[1], p[5], p[4]]
-  ];
-}
+  return faces.map(f => {
+    const loop = f.indices.slice();
+    center.set(0, 0, 0);
+    for (const idx of loop) center.add(verts[idx]);
+    center.divideScalar(loop.length);
 
-function analyzeClippedFace(faces, planeNormal, planeOffset) {
-  let matchingPoly = null;
-  let matchingIndex = -1;
-  let bestArea = 0;
+    e1.subVectors(verts[loop[1]], verts[loop[0]]);
+    e2.subVectors(verts[loop[2]], verts[loop[0]]);
+    n.crossVectors(e1, e2);
 
-  faces.forEach((poly, idx) => {
-    if (poly.length < 3) return;
-    const onPlane = poly.every(v => Math.abs(planeNormal.dot(v) - planeOffset) <= 1e-3);
-    if (!onPlane) return;
-
-    let area = 0;
-    const e1 = new THREE.Vector3();
-    const e2 = new THREE.Vector3();
-    const cross = new THREE.Vector3();
-    for (let i = 1; i < poly.length - 1; i++) {
-      e1.subVectors(poly[i], poly[0]);
-      e2.subVectors(poly[i + 1], poly[0]);
-      cross.crossVectors(e1, e2);
-      area += cross.length() * 0.5;
-    }
-    if (area > bestArea) {
-      bestArea = area;
-      matchingPoly = poly;
-      matchingIndex = idx;
-    }
+    if (n.dot(center) < 0) loop.reverse();
+    return { ...f, indices: loop };
   });
-
-  if (!matchingPoly) {
-    return {
-      polyIndex: -1,
-      centroid: planeNormal.clone().multiplyScalar(planeOffset),
-      inradius: planeOffset * 0.35,
-      verts: []
-    };
-  }
-
-  const centroid = new THREE.Vector3();
-  for (const v of matchingPoly) centroid.add(v);
-  centroid.divideScalar(matchingPoly.length);
-
-  let inradius = Infinity;
-  const ab = new THREE.Vector3();
-  const ac = new THREE.Vector3();
-  const crossProd = new THREE.Vector3();
-  for (let i = 0; i < matchingPoly.length; i++) {
-    const a = matchingPoly[i];
-    const b = matchingPoly[(i + 1) % matchingPoly.length];
-    ab.subVectors(b, a);
-    ac.subVectors(centroid, a);
-    const edgeLen = ab.length();
-    if (edgeLen > 1e-5) {
-      const dist = crossProd.crossVectors(ab, ac).length() / edgeLen;
-      if (dist < inradius) inradius = dist;
-    }
-  }
-
-  return {
-    polyIndex: matchingIndex,
-    centroid,
-    inradius: Number.isFinite(inradius) ? inradius : planeOffset * 0.35,
-    verts: matchingPoly
-  };
 }
 
-export function getDieFaceSpecs(dieType, sizeMm, params) {
-  const unitScale = (sizeMm || 22) / 22;
-  const isCustom = Boolean(params.useCustomN);
-  const customN = Math.max(3, Math.min(100, Math.round(Number(params.customFaces) || 14)));
-  const customShape = params.customShape || 'trapezohedron';
+function createTetrahedron(R) {
+  const verts = normalizePolyhedronToRadius([
+    new THREE.Vector3(1, 1, 1),
+    new THREE.Vector3(-1, -1, 1),
+    new THREE.Vector3(-1, 1, -1),
+    new THREE.Vector3(1, -1, -1)
+  ], R);
 
-  if (isCustom) {
-    return buildCustomNFaceSpecs(customN, customShape, sizeMm * 0.5);
-  }
-
-  switch (dieType) {
-    case 'd4': {
-      const s = 1 / Math.sqrt(3);
-      const normals = [
-        new THREE.Vector3(s, s, s),
-        new THREE.Vector3(-s, -s, s),
-        new THREE.Vector3(-s, s, -s),
-        new THREE.Vector3(s, -s, -s)
-      ];
-      const apexValues = ['4', '3', '2', '1'];
-      return normals.map((n, i) => ({
-        normal: n.normalize(),
-        dist: 4.25 * unitScale,
-        label: apexValues[i],
-        isD4VertexRead: true,
-        labelScale: 0.72
-      }));
-    }
-
-    case 'd4-crystal': {
-      const specs = [];
-      const bodyR = 6.2 * unitScale;
-      const halfLen = 11.2 * unitScale;
-      const labels = ['1', '4', '2', '3'];
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        specs.push({
-          normal: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).normalize(),
-          dist: bodyR,
-          label: labels[i],
-          labelScale: 0.68
-        });
-      }
-      const tipTilt = 0.68;
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        specs.push({
-          normal: new THREE.Vector3(Math.sin(a) * Math.sin(tipTilt), Math.cos(tipTilt), Math.cos(a) * Math.sin(tipTilt)).normalize(),
-          dist: halfLen * 0.88,
-          label: null
-        });
-        specs.push({
-          normal: new THREE.Vector3(Math.sin(a) * Math.sin(tipTilt), -Math.cos(tipTilt), Math.cos(a) * Math.sin(tipTilt)).normalize(),
-          dist: halfLen * 0.88,
-          label: null
-        });
-      }
-      return specs;
-    }
-
-    case 'd6': {
-      const halfCube = 8.0 * unitScale;
-      return [
-        { normal: new THREE.Vector3(0, 1, 0), dist: halfCube, label: '6', labelScale: 0.64 },
-        { normal: new THREE.Vector3(0, -1, 0), dist: halfCube, label: '1', labelScale: 0.64 },
-        { normal: new THREE.Vector3(0, 0, 1), dist: halfCube, label: '2', labelScale: 0.64 },
-        { normal: new THREE.Vector3(0, 0, -1), dist: halfCube, label: '5', labelScale: 0.64 },
-        { normal: new THREE.Vector3(1, 0, 0), dist: halfCube, label: '3', labelScale: 0.64 },
-        { normal: new THREE.Vector3(-1, 0, 0), dist: halfCube, label: '4', labelScale: 0.64 }
-      ];
-    }
-
-    case 'd8': {
-      const halfOct = 8.25 * unitScale;
-      const dirs = [
-        [1, 1, 1], [-1, -1, -1],
-        [-1, 1, 1], [1, -1, -1],
-        [-1, 1, -1], [1, -1, 1],
-        [1, 1, -1], [-1, -1, 1]
-      ];
-      const labels = ['8', '1', '6', '3', '4', '5', '2', '7'];
-      return dirs.map((d, i) => ({
-        normal: new THREE.Vector3(d[0], d[1], d[2]).normalize(),
-        dist: halfOct,
-        label: labels[i],
-        labelScale: 0.68
-      }));
-    }
-
-    case 'd10':
-    case 'd100': {
-      const halfTrap = 8.5 * unitScale;
-      const isPercentile = dieType === 'd100';
-      const specs = [];
-      const polarAngle = THREE.MathUtils.degToRad(52);
-      const sinP = Math.sin(polarAngle);
-      const cosP = Math.cos(polarAngle);
-      const upperNums = isPercentile ? ['90', '70', '50', '30', '10'] : ['9', '7', '5', '3', '1'];
-      const lowerNums = isPercentile ? ['00', '20', '40', '60', '80'] : ['0', '2', '4', '6', '8'];
-
-      for (let i = 0; i < 5; i++) {
-        const aTop = (i / 5) * Math.PI * 2;
-        specs.push({
-          normal: new THREE.Vector3(Math.sin(aTop) * sinP, cosP, Math.cos(aTop) * sinP).normalize(),
-          dist: halfTrap,
-          label: upperNums[i],
-          labelScale: 0.68
-        });
-
-        const aBot = aTop + Math.PI;
-        specs.push({
-          normal: new THREE.Vector3(Math.sin(aBot) * sinP, -cosP, Math.cos(aBot) * sinP).normalize(),
-          dist: halfTrap,
-          label: lowerNums[i],
-          labelScale: 0.68
-        });
-      }
-      return specs;
-    }
-
-    case 'd12': {
-      const halfDodec = 9.25 * unitScale;
-      const phi = GOLDEN_RATIO;
-      const raw = [
-        [0, 1, phi], [0, -1, -phi],
-        [0, -1, phi], [0, 1, -phi],
-        [1, phi, 0], [-1, -phi, 0],
-        [-1, phi, 0], [1, -phi, 0],
-        [phi, 0, 1], [-phi, 0, -1],
-        [-phi, 0, 1], [phi, 0, -1]
-      ];
-      const labels = ['12', '1', '10', '3', '8', '5', '6', '7', '4', '9', '2', '11'];
-      return raw.map((v, i) => ({
-        normal: new THREE.Vector3(v[0], v[1], v[2]).normalize(),
-        dist: halfDodec,
-        label: labels[i],
-        labelScale: 0.64
-      }));
-    }
-
-    case 'd20':
-    default: {
-      const halfIcos = 10.0 * unitScale;
-      const phi = GOLDEN_RATIO;
-      const a = 1;
-      const b = 1 / phi;
-      const raw = [
-        [0, b, a], [0, -b, -a],
-        [0, -b, a], [0, b, -a],
-        [b, a, 0], [-b, -a, 0],
-        [-b, a, 0], [b, -a, 0],
-        [a, 0, b], [-a, 0, -b],
-        [-a, 0, b], [a, 0, -b],
-        [1, 1, 1], [-1, -1, -1],
-        [-1, 1, 1], [1, -1, -1],
-        [-1, 1, -1], [1, -1, 1],
-        [1, 1, -1], [-1, -1, 1]
-      ];
-      const labels = [
-        '20', '1', '14', '7', '18', '3', '16', '5', '12', '9',
-        '10', '11', '8', '13', '6', '15', '4', '17', '2', '19'
-      ];
-      return raw.map((v, i) => ({
-        normal: new THREE.Vector3(v[0], v[1], v[2]).normalize(),
-        dist: halfIcos,
-        label: labels[i],
-        labelScale: 0.68
-      }));
-    }
-  }
+  const vertexValues = ['4', '3', '2', '1'];
+  const faces = orientFacesOutward(verts, [
+    { indices: [0, 1, 2], label: '4', isD4VertexRead: true, vertexValues },
+    { indices: [0, 3, 1], label: '3', isD4VertexRead: true, vertexValues },
+    { indices: [0, 2, 3], label: '2', isD4VertexRead: true, vertexValues },
+    { indices: [1, 3, 2], label: '1', isD4VertexRead: true, vertexValues }
+  ]);
+  return { verts, faces };
 }
 
-function buildCustomNFaceSpecs(N, shape, r) {
-  const specs = [];
+function createCube(R) {
+  const verts = normalizePolyhedronToRadius([
+    new THREE.Vector3(-1, -1, -1),
+    new THREE.Vector3(1, -1, -1),
+    new THREE.Vector3(1, 1, -1),
+    new THREE.Vector3(-1, 1, -1),
+    new THREE.Vector3(-1, -1, 1),
+    new THREE.Vector3(1, -1, 1),
+    new THREE.Vector3(1, 1, 1),
+    new THREE.Vector3(-1, 1, 1)
+  ], R);
 
-  if (N === 3 || shape === 'barrel') {
-    const ringRadius = N === 3 ? r * 0.56 : r * 0.78;
-    const halfHeight = r * 0.92;
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2;
-      specs.push({
-        normal: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).normalize(),
-        dist: ringRadius,
-        label: String(i + 1),
-        labelScale: N === 3 ? 0.58 : 0.66
-      });
-    }
-    const capSides = Math.max(6, Math.min(16, N * 2));
-    const capTilt = THREE.MathUtils.degToRad(56);
-    for (let i = 0; i < capSides; i++) {
-      const a = (i / capSides) * Math.PI * 2;
-      specs.push({
-        normal: new THREE.Vector3(Math.sin(a) * Math.sin(capTilt), Math.cos(capTilt), Math.cos(a) * Math.sin(capTilt)).normalize(),
-        dist: halfHeight * 0.85,
-        label: null
-      });
-      specs.push({
-        normal: new THREE.Vector3(Math.sin(a) * Math.sin(capTilt), -Math.cos(capTilt), Math.cos(a) * Math.sin(capTilt)).normalize(),
-        dist: halfHeight * 0.85,
-        label: null
-      });
-    }
-    return specs;
+  const faces = orientFacesOutward(verts, [
+    { indices: [3, 2, 6, 7], label: '6', labelScale: 0.65 },
+    { indices: [0, 4, 5, 1], label: '1', labelScale: 0.65 },
+    { indices: [4, 7, 6, 5], label: '2', labelScale: 0.65 },
+    { indices: [0, 1, 2, 3], label: '5', labelScale: 0.65 },
+    { indices: [1, 5, 6, 2], label: '3', labelScale: 0.65 },
+    { indices: [0, 3, 7, 4], label: '4', labelScale: 0.65 }
+  ]);
+  return { verts, faces };
+}
+
+function createOctahedron(R) {
+  const verts = normalizePolyhedronToRadius([
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(0, 0, -1)
+  ], R);
+
+  const faces = orientFacesOutward(verts, [
+    { indices: [2, 4, 0], label: '8', labelScale: 0.68 },
+    { indices: [3, 1, 5], label: '1', labelScale: 0.68 },
+    { indices: [2, 1, 4], label: '6', labelScale: 0.68 },
+    { indices: [3, 0, 5], label: '3', labelScale: 0.68 },
+    { indices: [2, 5, 1], label: '4', labelScale: 0.68 },
+    { indices: [3, 4, 0], label: '5', labelScale: 0.68 },
+    { indices: [2, 0, 5], label: '2', labelScale: 0.68 },
+    { indices: [3, 1, 4], label: '7', labelScale: 0.68 }
+  ]);
+  return { verts, faces };
+}
+
+function createDodecahedron(R) {
+  const a = 1;
+  const b = 1 / PHI;
+  const c = PHI;
+
+  const verts = normalizePolyhedronToRadius([
+    new THREE.Vector3(a, a, a),
+    new THREE.Vector3(a, a, -a),
+    new THREE.Vector3(a, -a, a),
+    new THREE.Vector3(a, -a, -a),
+    new THREE.Vector3(-a, a, a),
+    new THREE.Vector3(-a, a, -a),
+    new THREE.Vector3(-a, -a, a),
+    new THREE.Vector3(-a, -a, -a),
+    new THREE.Vector3(0, b, c),
+    new THREE.Vector3(0, -b, c),
+    new THREE.Vector3(0, b, -c),
+    new THREE.Vector3(0, -b, -c),
+    new THREE.Vector3(b, c, 0),
+    new THREE.Vector3(-b, c, 0),
+    new THREE.Vector3(b, -c, 0),
+    new THREE.Vector3(-b, -c, 0),
+    new THREE.Vector3(c, 0, b),
+    new THREE.Vector3(c, 0, -b),
+    new THREE.Vector3(-c, 0, b),
+    new THREE.Vector3(-c, 0, -b)
+  ], R);
+
+  const faces = orientFacesOutward(verts, [
+    { indices: [0, 8, 9, 2, 16], label: '12', labelScale: 0.66 },
+    { indices: [7, 11, 10, 5, 19], label: '1', labelScale: 0.66 },
+    { indices: [4, 18, 6, 9, 8], label: '10', labelScale: 0.66 },
+    { indices: [3, 17, 1, 10, 11], label: '3', labelScale: 0.66 },
+    { indices: [0, 12, 13, 4, 8], label: '8', labelScale: 0.66 },
+    { indices: [7, 15, 14, 3, 11], label: '5', labelScale: 0.66 },
+    { indices: [1, 10, 5, 13, 12], label: '6', labelScale: 0.66 },
+    { indices: [2, 9, 6, 15, 14], label: '7', labelScale: 0.66 },
+    { indices: [0, 16, 17, 1, 12], label: '4', labelScale: 0.66 },
+    { indices: [6, 18, 19, 7, 15], label: '9', labelScale: 0.66 },
+    { indices: [2, 14, 3, 17, 16], label: '2', labelScale: 0.66 },
+    { indices: [4, 13, 5, 19, 18], label: '11', labelScale: 0.66 }
+  ]);
+  return { verts, faces };
+}
+
+function createIcosahedron(R) {
+  const verts = normalizePolyhedronToRadius([
+    new THREE.Vector3(0, 1, PHI),
+    new THREE.Vector3(0, -1, PHI),
+    new THREE.Vector3(0, 1, -PHI),
+    new THREE.Vector3(0, -1, -PHI),
+    new THREE.Vector3(1, PHI, 0),
+    new THREE.Vector3(-1, PHI, 0),
+    new THREE.Vector3(1, -PHI, 0),
+    new THREE.Vector3(-1, -PHI, 0),
+    new THREE.Vector3(PHI, 0, 1),
+    new THREE.Vector3(PHI, 0, -1),
+    new THREE.Vector3(-PHI, 0, 1),
+    new THREE.Vector3(-PHI, 0, -1)
+  ], R);
+
+  const faces = orientFacesOutward(verts, [
+    { indices: [0, 1, 8], label: '20', labelScale: 0.68 },
+    { indices: [2, 11, 3], label: '1', labelScale: 0.68 },
+    { indices: [0, 8, 4], label: '14', labelScale: 0.68 },
+    { indices: [3, 11, 7], label: '7', labelScale: 0.68 },
+    { indices: [0, 4, 5], label: '18', labelScale: 0.68 },
+    { indices: [3, 7, 6], label: '3', labelScale: 0.68 },
+    { indices: [0, 5, 10], label: '16', labelScale: 0.68 },
+    { indices: [3, 6, 9], label: '5', labelScale: 0.68 },
+    { indices: [0, 10, 1], label: '12', labelScale: 0.68 },
+    { indices: [3, 9, 2], label: '9', labelScale: 0.68 },
+    { indices: [1, 10, 7], label: '10', labelScale: 0.68 },
+    { indices: [2, 9, 4], label: '11', labelScale: 0.68 },
+    { indices: [1, 7, 6], label: '8', labelScale: 0.68 },
+    { indices: [2, 4, 5], label: '13', labelScale: 0.68 },
+    { indices: [1, 6, 8], label: '6', labelScale: 0.68 },
+    { indices: [2, 5, 11], label: '15', labelScale: 0.68 },
+    { indices: [8, 6, 9], label: '4', labelScale: 0.68 },
+    { indices: [5, 10, 11], label: '17', labelScale: 0.68 },
+    { indices: [8, 9, 4], label: '2', labelScale: 0.68 },
+    { indices: [10, 7, 11], label: '19', labelScale: 0.68 }
+  ]);
+  return { verts, faces };
+}
+
+/**
+ * True 3-Sided Die (d3): Triangular prism with steep pointed gable ends
+ * so it only ever lands flat on its 3 numbered rectangular faces (1, 2, 3).
+ */
+function createD3GableRoller(R) {
+  const r = 0.64;
+  const hBody = 0.68;
+  const hTip = 1.06;
+
+  const verts = [
+    new THREE.Vector3(0, hTip, 0), // 0: top apex
+    new THREE.Vector3(0, -hTip, 0)  // 1: bottom apex
+  ];
+
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * r, hBody, Math.sin(a) * r));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * r, -hBody, Math.sin(a) * r));
   }
 
-  if (shape === 'trapezohedron') {
-    const upperCount = Math.ceil(N / 2);
-    const lowerCount = N - upperCount;
-    const polarUp = THREE.MathUtils.degToRad(50);
-    const polarDown = THREE.MathUtils.degToRad(50);
+  normalizePolyhedronToRadius(verts, R);
 
-    for (let i = 0; i < upperCount; i++) {
-      const a = (i / upperCount) * Math.PI * 2;
-      specs.push({
-        normal: new THREE.Vector3(Math.sin(a) * Math.sin(polarUp), Math.cos(polarUp), Math.cos(a) * Math.sin(polarUp)).normalize(),
-        dist: r * 0.78,
-        label: String(i * 2 + 1),
-        labelScale: 0.66
-      });
-    }
-    for (let i = 0; i < lowerCount; i++) {
-      const a = ((i + 0.5) / lowerCount) * Math.PI * 2;
-      specs.push({
-        normal: new THREE.Vector3(Math.sin(a) * Math.sin(polarDown), -Math.cos(polarDown), Math.cos(a) * Math.sin(polarDown)).normalize(),
-        dist: r * 0.78,
-        label: String((i + 1) * 2),
-        labelScale: 0.66
-      });
-    }
-    return specs;
-  }
+  const rawFaces = [];
+  for (let i = 0; i < 3; i++) {
+    const iNext = (i + 1) % 3;
+    const t0 = 2 + i;
+    const t1 = 2 + iNext;
+    const b0 = 5 + i;
+    const b1 = 5 + iNext;
 
-  for (let i = 0; i < N; i++) {
-    const y = 1 - (i / Math.max(1, N - 1)) * 2;
-    const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = i * GOLDEN_RATIO * Math.PI * 2;
-    const normal = new THREE.Vector3(
-      Math.cos(theta) * radiusAtY,
-      y,
-      Math.sin(theta) * radiusAtY
-    ).normalize();
-
-    specs.push({
-      normal,
-      dist: r * 0.88,
+    rawFaces.push({
+      indices: [t0, t1, b1, b0],
       label: String(i + 1),
-      labelScale: 0.66
+      labelScale: 0.56
+    });
+    rawFaces.push({ indices: [0, t1, t0], label: null });
+    rawFaces.push({ indices: [1, b0, b1], label: null });
+  }
+
+  return { verts, faces: orientFacesOutward(verts, rawFaces) };
+}
+
+/**
+ * Exact symmetric N-gonal Trapezohedron (d10, d100, and high-count whirlwind dN).
+ */
+function createTrapezohedron(nGon, R, labelsTop, labelsBot) {
+  const n = Math.max(3, Math.round(nGon));
+  const cosStep = Math.cos(Math.PI / n);
+  const rEq = 1.0;
+  const H = 1.04;
+  const zb = H * (1 - cosStep) / (1 + cosStep);
+
+  const verts = [];
+  verts.push(new THREE.Vector3(0, H, 0));
+  verts.push(new THREE.Vector3(0, -H, 0));
+
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * rEq, zb, Math.sin(a) * rEq));
+  }
+
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * rEq, -zb, Math.sin(a) * rEq));
+  }
+
+  normalizePolyhedronToRadius(verts, R);
+
+  const rawFaces = [];
+  for (let i = 0; i < n; i++) {
+    const iNext = (i + 1) % n;
+    const upCurr = 2 + i;
+    const upNext = 2 + iNext;
+    const loCurr = 2 + n + i;
+    const loPrev = 2 + n + ((i - 1 + n) % n);
+
+    rawFaces.push({
+      indices: [0, upNext, loCurr, upCurr],
+      label: labelsTop[i],
+      labelScale: 0.72
+    });
+
+    rawFaces.push({
+      indices: [1, loPrev, upCurr, loCurr],
+      label: labelsBot[i],
+      labelScale: 0.72
     });
   }
 
-  return specs;
+  return { verts, faces: orientFacesOutward(verts, rawFaces) };
+}
+
+/**
+ * Crystal / Barrel Roller (d4-crystal or barrel mode).
+ */
+function createCrystalRoller(N, R, customLabels = null) {
+  const n = Math.max(3, Math.round(N));
+  const r = 0.62;
+  const hBody = 0.52;
+  const hTip = 1.05;
+
+  const verts = [];
+  verts.push(new THREE.Vector3(0, hTip, 0));
+  verts.push(new THREE.Vector3(0, -hTip, 0));
+
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * r, hBody, Math.sin(a) * r));
+  }
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * r, -hBody, Math.sin(a) * r));
+  }
+
+  normalizePolyhedronToRadius(verts, R);
+
+  const rawFaces = [];
+  for (let i = 0; i < n; i++) {
+    const iNext = (i + 1) % n;
+    const t0 = 2 + i;
+    const t1 = 2 + iNext;
+    const b0 = 2 + n + i;
+    const b1 = 2 + n + iNext;
+
+    rawFaces.push({
+      indices: [t0, t1, b1, b0],
+      label: customLabels ? customLabels[i] : String(i + 1),
+      labelScale: n === 3 ? 0.54 : 0.68
+    });
+    rawFaces.push({ indices: [0, t1, t0], label: null });
+    rawFaces.push({ indices: [1, b0, b1], label: null });
+  }
+
+  return { verts, faces: orientFacesOutward(verts, rawFaces) };
+}
+
+/**
+ * Multi-band spherical polyhedron for moderate N (N = 5..24).
+ */
+function createPolyhedralSphereDie(N, R) {
+  const safeN = Math.max(5, Math.round(N));
+  const verts = [];
+  const rawFaces = [];
+
+  const useTwoRings = safeN >= 11;
+  const sideTotal = safeN - 2;
+  const topRingCount = useTwoRings ? Math.ceil(sideTotal / 2) : sideTotal;
+  const botRingCount = useTwoRings ? Math.floor(sideTotal / 2) : 0;
+
+  if (!useTwoRings) {
+    const k = sideTotal;
+    const r = 0.86;
+    const h = 0.62;
+    for (let i = 0; i < k; i++) {
+      const a = (i / k) * Math.PI * 2;
+      verts.push(new THREE.Vector3(Math.cos(a) * r, h, Math.sin(a) * r));
+    }
+    for (let i = 0; i < k; i++) {
+      const a = (i / k) * Math.PI * 2;
+      verts.push(new THREE.Vector3(Math.cos(a) * r, -h, Math.sin(a) * r));
+    }
+    normalizePolyhedronToRadius(verts, R);
+
+    const topCap = Array.from({ length: k }, (_, i) => i);
+    const botCap = Array.from({ length: k }, (_, i) => k + i).reverse();
+
+    rawFaces.push({ indices: topCap, label: String(safeN), labelScale: 0.62 });
+    rawFaces.push({ indices: botCap, label: '1', labelScale: 0.62 });
+
+    for (let i = 0; i < k; i++) {
+      const iNext = (i + 1) % k;
+      rawFaces.push({
+        indices: [i, k + i, k + iNext, iNext],
+        label: String(i + 2),
+        labelScale: 0.66
+      });
+    }
+    return { verts, faces: orientFacesOutward(verts, rawFaces) };
+  }
+
+  const k = topRingCount;
+  const rCap = 0.48;
+  const rEq = 0.96;
+  const yCap = 0.82;
+  const yEq = 0.0;
+
+  for (let i = 0; i < k; i++) {
+    const a = (i / k) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * rCap, yCap, Math.sin(a) * rCap));
+  }
+  for (let i = 0; i < k; i++) {
+    const a = (i / k) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * rEq, yEq, Math.sin(a) * rEq));
+  }
+  for (let i = 0; i < k; i++) {
+    const a = (i / k) * Math.PI * 2;
+    verts.push(new THREE.Vector3(Math.cos(a) * rCap, -yCap, Math.sin(a) * rCap));
+  }
+
+  normalizePolyhedronToRadius(verts, R);
+
+  const topCap = Array.from({ length: k }, (_, i) => i);
+  const botCap = Array.from({ length: k }, (_, i) => 2 * k + i).reverse();
+
+  let num = 1;
+  rawFaces.push({ indices: topCap, label: String(safeN), labelScale: 0.58 });
+  rawFaces.push({ indices: botCap, label: String(num++), labelScale: 0.58 });
+
+  for (let i = 0; i < k; i++) {
+    const iNext = (i + 1) % k;
+    rawFaces.push({
+      indices: [i, k + i, k + iNext, iNext],
+      label: num < safeN ? String(num++) : null,
+      labelScale: 0.65
+    });
+  }
+
+  for (let i = 0; i < k; i++) {
+    const iNext = (i + 1) % k;
+    const hasLabel = i < botRingCount && num < safeN;
+    rawFaces.push({
+      indices: [k + i, 2 * k + i, 2 * k + iNext, k + iNext],
+      label: hasLabel ? String(num++) : null,
+      labelScale: 0.65
+    });
+  }
+
+  return { verts, faces: orientFacesOutward(verts, rawFaces) };
+}
+
+/**
+ * Builds a true N-faced spherical polyhedron ball (N = 21..100, like a real d24, d30, d50, or d100)
+ * by distributing N points evenly on a sphere and intersecting their tangent planes.
+ */
+function createSphericalBallDie(N, R) {
+  const safeN = Math.max(21, Math.round(N));
+
+  // 1. Golden-angle Fibonacci spiral initialization on unit sphere
+  const dirs = [];
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < safeN; i++) {
+    const y = 1 - (i / (safeN - 1)) * 2;
+    const rad = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i;
+    dirs.push(new THREE.Vector3(Math.cos(theta) * rad, y, Math.sin(theta) * rad).normalize());
+  }
+
+  // 2. Quick electrostatic repulsion pass (24 steps) so all N faces have nearly equal area
+  const forces = Array.from({ length: safeN }, () => new THREE.Vector3());
+  const diff = new THREE.Vector3();
+  for (let iter = 0; iter < 24; iter++) {
+    for (let i = 0; i < safeN; i++) forces[i].set(0, 0, 0);
+    for (let i = 0; i < safeN; i++) {
+      for (let j = i + 1; j < safeN; j++) {
+        diff.subVectors(dirs[i], dirs[j]);
+        const d2 = Math.max(1e-4, diff.lengthSq());
+        diff.multiplyScalar(1 / (d2 * Math.sqrt(d2)));
+        forces[i].add(diff);
+        forces[j].sub(diff);
+      }
+    }
+    for (let i = 0; i < safeN; i++) {
+      dirs[i].addScaledVector(forces[i], 0.018 / safeN).normalize();
+    }
+  }
+
+  // 3. Intersect N half-spaces (planeNormal . p <= inradius) to form a strictly convex ball
+  const inradius = R * 0.88;
+  const B = inradius * 2.5;
+  let polys = [
+    [new THREE.Vector3(-B, -B, B), new THREE.Vector3(B, -B, B), new THREE.Vector3(B, B, B), new THREE.Vector3(-B, B, B)],
+    [new THREE.Vector3(B, -B, -B), new THREE.Vector3(-B, -B, -B), new THREE.Vector3(-B, B, -B), new THREE.Vector3(B, B, -B)],
+    [new THREE.Vector3(B, -B, B), new THREE.Vector3(B, -B, -B), new THREE.Vector3(B, B, -B), new THREE.Vector3(B, B, B)],
+    [new THREE.Vector3(-B, -B, -B), new THREE.Vector3(-B, -B, B), new THREE.Vector3(-B, B, B), new THREE.Vector3(-B, B, -B)],
+    [new THREE.Vector3(-B, B, B), new THREE.Vector3(B, B, B), new THREE.Vector3(B, B, -B), new THREE.Vector3(-B, B, -B)],
+    [new THREE.Vector3(-B, -B, -B), new THREE.Vector3(B, -B, -B), new THREE.Vector3(B, -B, B), new THREE.Vector3(-B, -B, B)]
+  ];
+
+  const EPS = 1e-5;
+  for (const n of dirs) {
+    const nextPolys = [];
+    const capEdges = [];
+
+    for (const poly of polys) {
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const da = n.dot(a) - inradius;
+        const db = n.dot(b) - inradius;
+        if (da <= EPS) out.push(a.clone());
+        if ((da <= EPS && db > EPS) || (da > EPS && db <= EPS)) {
+          out.push(a.clone().lerp(b, da / (da - db)));
+        }
+      }
+      const clean = out.filter((v, idx) => idx === 0 || v.distanceToSquared(out[idx - 1]) > 1e-9);
+      if (clean.length > 1 && clean[0].distanceToSquared(clean[clean.length - 1]) <= 1e-9) clean.pop();
+
+      if (clean.length >= 3) {
+        nextPolys.push(clean);
+        for (let i = 0; i < clean.length; i++) {
+          const p0 = clean[i];
+          const p1 = clean[(i + 1) % clean.length];
+          if (Math.abs(n.dot(p0) - inradius) <= 2e-4 && Math.abs(n.dot(p1) - inradius) <= 2e-4) {
+            capEdges.push([p1.clone(), p0.clone()]);
+          }
+        }
+      }
+    }
+
+    if (capEdges.length >= 3) {
+      const cap = [capEdges[0][0], capEdges[0][1]];
+      const used = new Uint8Array(capEdges.length);
+      used[0] = 1;
+      for (let step = 1; step < capEdges.length; step++) {
+        const tail = cap[cap.length - 1];
+        let best = -1;
+        let bestD = 1e-4;
+        for (let j = 0; j < capEdges.length; j++) {
+          if (used[j]) continue;
+          const d = tail.distanceToSquared(capEdges[j][0]);
+          if (d < bestD) { bestD = d; best = j; }
+        }
+        if (best === -1) break;
+        used[best] = 1;
+        if (capEdges[best][1].distanceToSquared(cap[0]) > 1e-9) cap.push(capEdges[best][1]);
+      }
+      if (cap.length >= 3) {
+        const e1 = new THREE.Vector3().subVectors(cap[1], cap[0]);
+        const e2 = new THREE.Vector3().subVectors(cap[2], cap[0]);
+        if (e1.cross(e2).dot(n) < 0) cap.reverse();
+        nextPolys.push(cap);
+      }
+    }
+    polys = nextPolys;
+  }
+
+  // 4. Weld shared vertices into { verts, faces } format
+  const verts = [];
+  const vertMap = new Map();
+  const getVertIdx = v => {
+    const key = `${Math.round(v.x * 2000)}_${Math.round(v.y * 2000)}_${Math.round(v.z * 2000)}`;
+    if (vertMap.has(key)) return vertMap.get(key);
+    const idx = verts.length;
+    verts.push(v);
+    vertMap.set(key, idx);
+    return idx;
+  };
+
+  const rawFaces = polys.map((poly, idx) => ({
+    indices: poly.map(getVertIdx),
+    label: String(safeN - idx),
+    labelScale: 0.66
+  }));
+
+  return { verts, faces: orientFacesOutward(verts, rawFaces) };
+}
+
+function buildDiePolyhedron(dieType, sizeMm, params) {
+  const R = (sizeMm || 22) * 0.5;
+  const isCustom = Boolean(params.useCustomN);
+
+  if (isCustom) {
+    const N = Math.max(3, Math.min(100, Math.round(Number(params.customFaces) || 14)));
+    const shape = params.customShape || 'trapezohedron';
+    const WHIRLWIND_THRESHOLD = 20;
+
+    if (N === 3) return createD3GableRoller(R * 1.15);
+    if (shape === 'barrel') return createCrystalRoller(N, R * 1.15);
+
+    if (N === 4) return createTetrahedron(R * 1.15);
+    if (N === 6) return createCube(R * 1.12);
+    if (N === 8) return createOctahedron(R * 1.12);
+    if (N === 10) return createTrapezohedron(5, R * 1.12, ['9', '7', '5', '3', '1'], ['0', '2', '4', '6', '8']);
+    if (N === 12) return createDodecahedron(R);
+    if (N === 20) return createIcosahedron(R);
+
+    // 21 to 100: true multi-band spherical polyhedral ball (d24, d30, d50, d100)
+    if (N > 20) {
+      return createSphericalBallDie(N, R);
+    }
+
+    // 5 to 19 (non-Platonic): keeps the existing compact polyhedral shape
+    return createPolyhedralSphereDie(N, R * 1.06);
+  }
+
+  switch (dieType) {
+    case 'd4':
+      return createTetrahedron(R * 1.15);
+    case 'd4-crystal':
+      return createCrystalRoller(4, R * 1.2, ['1', '4', '2', '3']);
+    case 'd6':
+      return createCube(R * 1.12);
+    case 'd8':
+      return createOctahedron(R * 1.12);
+    case 'd10':
+      return createTrapezohedron(5, R * 1.12, ['9', '7', '5', '3', '1'], ['0', '2', '4', '6', '8']);
+    case 'd100':
+      return createTrapezohedron(5, R * 1.12, ['90', '70', '50', '30', '10'], ['00', '20', '40', '60', '80']);
+    case 'd12':
+      return createDodecahedron(R);
+    case 'd20':
+    default:
+      return createIcosahedron(R);
+  }
 }
 
 const glyphContoursCache = new Map();
@@ -493,11 +658,46 @@ function pointInPolygon(pt, poly) {
   return inside;
 }
 
+function buildVectorIconContours(symbolType, diameterMm) {
+  const r = diameterMm * 0.45;
+  if (symbolType === 'star') {
+    const pts = [];
+    const innerR = r * 0.42;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      const rad = i % 2 === 0 ? r : innerR;
+      pts.push(new THREE.Vector2(Math.cos(a) * rad, Math.sin(a) * rad));
+    }
+    return [{ pts, holes: [] }];
+  }
+
+  if (symbolType === 'crown') {
+    const w = r * 0.92;
+    const h = r * 0.76;
+    const pts = [
+      new THREE.Vector2(-w, -h * 0.75),
+      new THREE.Vector2(w, -h * 0.75),
+      new THREE.Vector2(w * 1.04, h * 0.65),
+      new THREE.Vector2(w * 0.48, h * 0.05),
+      new THREE.Vector2(0, h * 0.85),
+      new THREE.Vector2(-w * 0.48, h * 0.05),
+      new THREE.Vector2(-w * 1.04, h * 0.65)
+    ];
+    return [{ pts, holes: [] }];
+  }
+
+  return null;
+}
+
 function getGlyphContours(text, maxBoxDiameterMm, fontStyle, maxSymbol, isMaxFace) {
+  if (!text) return [];
+  if (isMaxFace && (maxSymbol === 'star' || maxSymbol === 'crown')) {
+    const vecIcon = buildVectorIconContours(maxSymbol, maxBoxDiameterMm);
+    if (vecIcon) return vecIcon;
+  }
+
   let displayStr = text;
-  if (isMaxFace && maxSymbol === 'star') displayStr = '★';
-  else if (isMaxFace && maxSymbol === 'crown') displayStr = '♛';
-  else if (text === '6' || text === '9') displayStr = `${text}.`;
+  if (text === '6' || text === '9') displayStr = `${text}.`;
 
   const cacheKey = `cnt_${displayStr}_${fontStyle}_${maxBoxDiameterMm.toFixed(2)}`;
   if (glyphContoursCache.has(cacheKey)) {
@@ -514,7 +714,7 @@ function getGlyphContours(text, maxBoxDiameterMm, fontStyle, maxSymbol, isMaxFac
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
 
-  const fontSize = displayStr.length >= 3 ? 76 : (displayStr.length === 2 ? 92 : 106);
+  const fontSize = displayStr.length >= 3 ? 74 : (displayStr.length === 2 ? 90 : 104);
   const fontFamily = fontStyle === 'modern'
     ? `900 ${fontSize}px "Arial Black", "Segoe UI", sans-serif`
     : (fontStyle === 'runic'
@@ -627,9 +827,7 @@ function getGlyphContours(text, maxBoxDiameterMm, fontStyle, maxSymbol, isMaxFac
       loop.push(nextPt);
     }
 
-    if (loop.length >= 4) {
-      rawLoops.push(loop);
-    }
+    if (loop.length >= 4) rawLoops.push(loop);
   }
 
   if (rawLoops.length === 0) return [];
@@ -643,7 +841,7 @@ function getGlyphContours(text, maxBoxDiameterMm, fontStyle, maxSymbol, isMaxFac
 
   const mmLoops = rawLoops.map(loop => {
     const mapped = loop.map(p => new THREE.Vector2((p.x - cx) * mmPerPx, (cy - p.y) * mmPerPx));
-    return simplifyPolyline(mapped, 0.0012);
+    return simplifyPolyline(mapped, 0.0016);
   }).filter(l => l.length >= 3);
 
   const loopInfos = mmLoops.map(pts => ({
@@ -664,9 +862,7 @@ function getGlyphContours(text, maxBoxDiameterMm, fontStyle, maxSymbol, isMaxFac
     }
   }
 
-  for (const h of holes) {
-    h.parent.holes.push(h.pts);
-  }
+  for (const h of holes) h.parent.holes.push(h.pts);
 
   outers.forEach(o => {
     if (signedPolygonArea(o.pts) < 0) o.pts.reverse();
@@ -679,18 +875,13 @@ function getGlyphContours(text, maxBoxDiameterMm, fontStyle, maxSymbol, isMaxFac
   return outers;
 }
 
-/**
- * Welds shared vertices, enforces consistent edge-to-edge manifold winding across every
- * connected shell, and guarantees positive outward signed volume so slicers report
- * 0 open edges and 0 reversed faces.
- */
 function mergeBufferGeometries(geos) {
   const positions = [];
   const rawTris = [];
   const vertMap = new Map();
 
   const addWelded = (x, y, z) => {
-    const key = `${Math.round(x * 2000)}_${Math.round(y * 2000)}_${Math.round(z * 2000)}`;
+    const key = `${Math.round(x * 1000)}_${Math.round(y * 1000)}_${Math.round(z * 1000)}`;
     if (vertMap.has(key)) return vertMap.get(key);
     const idx = positions.length / 3;
     positions.push(x, y, z);
@@ -778,9 +969,7 @@ function mergeBufferGeometries(geos) {
   }
 
   const indices = [];
-  for (const [a, b, c] of rawTris) {
-    indices.push(a, b, c);
-  }
+  for (const [a, b, c] of rawTris) indices.push(a, b, c);
 
   const merged = new THREE.BufferGeometry();
   merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -789,92 +978,124 @@ function mergeBufferGeometries(geos) {
   return merged;
 }
 
-/**
- * Builds a single sharp-cornered die with true physical engraved cavities (`materials.body`)
- * and zero-overlap flush inlays (`materials.number`) seated cleanly at Z = 0.000mm.
- */
+function snapOuterBoundaryVertices(geo, exactOuterVerts) {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    for (const exact of exactOuterVerts) {
+      const dx = vx - exact.x;
+      const dy = vy - exact.y;
+      const dz = vz - exact.z;
+      if (dx * dx + dy * dy + dz * dz < 1e-3) {
+        pos.setXYZ(i, exact.x, exact.y, exact.z);
+        break;
+      }
+    }
+  }
+  pos.needsUpdate = true;
+}
+
 export function buildSingleDie(group, materials, dieType, params) {
   const sizeMm = params.dieSize || 22;
-  const specs = getDieFaceSpecs(dieType, sizeMm, params);
+  const { verts, faces } = buildDiePolyhedron(dieType, sizeMm, params);
   const inlayDepth = Math.max(0.65, params.engraveDepth ?? 0.65);
   const fontScale = params.fontScale ?? 1.0;
-
-  // Use generous 4x bounding cube so sharp tips on d4, d8, d10, d%, and d4-crystal never clip
-  let faces = createBoundingBoxFaces(sizeMm * 4.0);
-  for (const spec of specs) {
-    faces = clipConvexPolyhedron(faces, spec.normal, spec.dist);
-  }
-
-  const analyzedFaces = specs.map(spec => ({
-    spec,
-    metrics: analyzeClippedFace(faces, spec.normal, spec.dist)
-  }));
 
   const maxNum = params.useCustomN
     ? Math.max(3, Math.min(100, Math.round(Number(params.customFaces) || 14)))
     : (dieType === 'd100' ? 0 : Number(dieType.replace(/\D/g, '')) || 20);
 
-  const engravedPolyIndices = new Set();
   const bodyParts = [];
   const inlayParts = [];
+  let firstFaceNormal = null;
 
-  for (const { spec, metrics } of analyzedFaces) {
-    if (!spec.label || metrics.polyIndex === -1 || metrics.verts.length < 3) continue;
+  for (const face of faces) {
+    const polyVerts = face.indices.map(idx => verts[idx]);
+    if (polyVerts.length < 3) continue;
 
-    const isMax = dieType === 'd100'
-      ? spec.label === '00'
-      : Number(spec.label) === maxNum;
+    const e1 = new THREE.Vector3().subVectors(polyVerts[1], polyVerts[0]);
+    const e2 = new THREE.Vector3().subVectors(polyVerts[2], polyVerts[0]);
+    const normal = new THREE.Vector3().crossVectors(e1, e2).normalize();
+    if (!firstFaceNormal) firstFaceNormal = normal.clone();
 
-    const safeDiameter = metrics.inradius * 2 * (spec.labelScale || 0.66) * fontScale;
+    const centroid = new THREE.Vector3();
+    for (const v of polyVerts) centroid.add(v);
+    centroid.divideScalar(polyVerts.length);
 
-    let rightAxis, localUp;
-    if (spec.isD4VertexRead && metrics.verts.length === 3 && !params.useCustomN) {
-      localUp = new THREE.Vector3().subVectors(metrics.verts[0], metrics.centroid).normalize();
-      rightAxis = new THREE.Vector3().crossVectors(localUp, spec.normal).normalize();
-      localUp = new THREE.Vector3().crossVectors(spec.normal, rightAxis).normalize();
-    } else {
-      const upRef = Math.abs(spec.normal.y) > 0.95
-        ? new THREE.Vector3(0, 0, -1)
-        : new THREE.Vector3(0, 1, 0);
-      rightAxis = new THREE.Vector3().crossVectors(upRef, spec.normal).normalize();
-      localUp = new THREE.Vector3().crossVectors(spec.normal, rightAxis).normalize();
+    if (!face.label) {
+      const fVerts = [];
+      const fIndices = [];
+      for (const v of polyVerts) fVerts.push(v.x, v.y, v.z);
+      for (let i = 1; i < polyVerts.length - 1; i++) {
+        fIndices.push(0, i, i + 1);
+      }
+      const plainGeo = new THREE.BufferGeometry();
+      plainGeo.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3));
+      plainGeo.setIndex(fIndices);
+      bodyParts.push(plainGeo);
+      continue;
     }
 
-    const faceMatrix = new THREE.Matrix4().makeBasis(rightAxis, localUp, spec.normal);
-    faceMatrix.setPosition(metrics.centroid);
+    let inradius = Infinity;
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const crossProd = new THREE.Vector3();
+    for (let i = 0; i < polyVerts.length; i++) {
+      const a = polyVerts[i];
+      const b = polyVerts[(i + 1) % polyVerts.length];
+      ab.subVectors(b, a);
+      ac.subVectors(centroid, a);
+      const len = ab.length();
+      if (len > 1e-5) {
+        const d = crossProd.crossVectors(ab, ac).length() / len;
+        if (d < inradius) inradius = d;
+      }
+    }
+
+    const isMax = dieType === 'd100'
+      ? face.label === '00'
+      : Number(face.label) === maxNum;
+
+    const maxSafeDia = Math.max(1.8, (inradius - 1.15) * 2);
+    const safeDiameter = Math.min(maxSafeDia, inradius * 2 * (face.labelScale || 0.66) * fontScale);
+
+    let rightAxis, localUp;
+    if (face.isD4VertexRead && polyVerts.length === 3) {
+      localUp = new THREE.Vector3().subVectors(polyVerts[0], centroid).normalize();
+      rightAxis = new THREE.Vector3().crossVectors(localUp, normal).normalize();
+      localUp = new THREE.Vector3().crossVectors(normal, rightAxis).normalize();
+    } else if (polyVerts.length === 4) {
+      localUp = new THREE.Vector3().subVectors(polyVerts[0], centroid).normalize();
+      rightAxis = new THREE.Vector3().crossVectors(localUp, normal).normalize();
+      localUp = new THREE.Vector3().crossVectors(normal, rightAxis).normalize();
+    } else {
+      const upRef = Math.abs(normal.y) > 0.95
+        ? new THREE.Vector3(0, 0, -1)
+        : new THREE.Vector3(0, 1, 0);
+      rightAxis = new THREE.Vector3().crossVectors(upRef, normal).normalize();
+      localUp = new THREE.Vector3().crossVectors(normal, rightAxis).normalize();
+    }
+
+    const faceMatrix = new THREE.Matrix4().makeBasis(rightAxis, localUp, normal);
+    faceMatrix.setPosition(centroid);
     const invFaceMatrix = faceMatrix.clone().invert();
 
-    const outer2D = metrics.verts.map(v => {
-      const localV = v.clone().applyMatrix4(invFaceMatrix);
-      return new THREE.Vector2(localV.x, localV.y);
+    const outer2D = polyVerts.map(v => {
+      const lv = v.clone().applyMatrix4(invFaceMatrix);
+      return new THREE.Vector2(lv.x, lv.y);
     });
     if (signedPolygonArea(outer2D) < 0) outer2D.reverse();
 
     const faceShape = new THREE.Shape(outer2D);
     const glyphPlacements = [];
 
-    if (spec.isD4VertexRead && metrics.verts.length === 3 && !params.useCustomN) {
-      const apexTargets = analyzedFaces
-        .filter(f => f.spec.isD4VertexRead)
-        .map(f => ({
-          apexDir: f.spec.normal.clone().negate(),
-          value: f.spec.label
-        }));
-
-      const cornerScale = safeDiameter * 0.68;
-      metrics.verts.forEach(vtx => {
-        const vDir = vtx.clone().normalize();
-        let bestApex = apexTargets[0];
-        let bestDot = -Infinity;
-        for (const target of apexTargets) {
-          const d = vDir.dot(target.apexDir);
-          if (d > bestDot) {
-            bestDot = d;
-            bestApex = target;
-          }
-        }
-
-        const cornerText = bestApex.value;
+    if (face.isD4VertexRead && polyVerts.length === 3) {
+      const cornerScale = safeDiameter * 0.64;
+      face.indices.forEach((vIdx, localIdx) => {
+        const vtx = polyVerts[localIdx];
+        const cornerText = face.vertexValues[vIdx];
         const contours = getGlyphContours(
           cornerText,
           cornerScale,
@@ -882,8 +1103,7 @@ export function buildSingleDie(group, materials, dieType, params) {
           params.maxSymbol || 'number',
           Number(cornerText) === 4
         );
-
-        const posOnFace = metrics.centroid.clone().lerp(vtx, 0.54).applyMatrix4(invFaceMatrix);
+        const posOnFace = centroid.clone().lerp(vtx, 0.54).applyMatrix4(invFaceMatrix);
         const cornerAngle = Math.atan2(posOnFace.y, posOnFace.x) - Math.PI / 2;
 
         contours.forEach(c => {
@@ -897,7 +1117,7 @@ export function buildSingleDie(group, materials, dieType, params) {
       });
     } else {
       const contours = getGlyphContours(
-        spec.label,
+        face.label,
         safeDiameter,
         params.fontStyle || 'classic',
         params.maxSymbol || 'number',
@@ -913,8 +1133,17 @@ export function buildSingleDie(group, materials, dieType, params) {
       });
     }
 
-    if (glyphPlacements.length === 0) continue;
-    engravedPolyIndices.add(metrics.polyIndex);
+    if (glyphPlacements.length === 0) {
+      const fVerts = [];
+      const fIndices = [];
+      for (const v of polyVerts) fVerts.push(v.x, v.y, v.z);
+      for (let i = 1; i < polyVerts.length - 1; i++) fIndices.push(0, i, i + 1);
+      const plainGeo = new THREE.BufferGeometry();
+      plainGeo.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3));
+      plainGeo.setIndex(fIndices);
+      bodyParts.push(plainGeo);
+      continue;
+    }
 
     const transform2D = (pt, offset, angle) => {
       const cosA = Math.cos(angle);
@@ -948,8 +1177,7 @@ export function buildSingleDie(group, materials, dieType, params) {
 
       const floorShape = new THREE.Shape(worldOuter2D);
       worldHoles2D.forEach(hPts => {
-        const cwHole = hPts.slice().reverse();
-        floorShape.holes.push(new THREE.Path(cwHole));
+        floorShape.holes.push(new THREE.Path(hPts.slice().reverse()));
       });
       const floorGeo = new THREE.ShapeGeometry(floorShape);
       floorGeo.translate(0, 0, -inlayDepth);
@@ -994,9 +1222,9 @@ export function buildSingleDie(group, materials, dieType, params) {
 
     const perforatedFaceGeo = new THREE.ShapeGeometry(faceShape);
     perforatedFaceGeo.applyMatrix4(faceMatrix);
+    snapOuterBoundaryVertices(perforatedFaceGeo, polyVerts);
     bodyParts.push(perforatedFaceGeo);
 
-    // Keep inlay strictly flush at Z = 0.000mm so bottom layer sits 100% flat on the print bed
     if (params.showInlays !== false && inlayShapes.length > 0) {
       const inlayGeo = new THREE.ExtrudeGeometry(inlayShapes, {
         depth: inlayDepth,
@@ -1007,24 +1235,6 @@ export function buildSingleDie(group, materials, dieType, params) {
       inlayGeo.applyMatrix4(faceMatrix);
       inlayParts.push(inlayGeo);
     }
-  }
-
-  const unengravedFaces = faces.filter((_, idx) => !engravedPolyIndices.has(idx));
-  if (unengravedFaces.length > 0) {
-    const baseVerts = [];
-    const baseIndices = [];
-    for (const poly of unengravedFaces) {
-      if (poly.length < 3) continue;
-      const start = baseVerts.length / 3;
-      for (const v of poly) baseVerts.push(v.x, v.y, v.z);
-      for (let i = 1; i < poly.length - 1; i++) {
-        baseIndices.push(start, start + i, start + i + 1);
-      }
-    }
-    const baseGeo = new THREE.BufferGeometry();
-    baseGeo.setAttribute('position', new THREE.Float32BufferAttribute(baseVerts, 3));
-    baseGeo.setIndex(baseIndices);
-    bodyParts.push(baseGeo);
   }
 
   const finalBodyGeo = mergeBufferGeometries(bodyParts);
@@ -1046,9 +1256,9 @@ export function buildSingleDie(group, materials, dieType, params) {
     dieAssembly.add(inlayMesh);
   }
 
-  if (specs.length > 0) {
+  if (firstFaceNormal) {
     const downDir = new THREE.Vector3(0, -1, 0);
-    const bedQuat = new THREE.Quaternion().setFromUnitVectors(specs[0].normal, downDir);
+    const bedQuat = new THREE.Quaternion().setFromUnitVectors(firstFaceNormal, downDir);
     dieAssembly.quaternion.copy(bedQuat);
 
     const posAttr = finalBodyGeo.attributes.position;
