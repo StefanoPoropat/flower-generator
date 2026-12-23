@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaskForge 3D — Bambu Lab H2D Cosplay & D&D Studio</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <script>
+    const importMap = document.createElement('script');
+    importMap.type = 'importmap';
+    importMap.textContent = JSON.stringify({
+      imports: {
+        three: '../libs/three.module.min.js'
+      }
+    });
+    document.head.appendChild(importMap);
+  </script>
+</head>
+<body>
+  <div id="topbar">
+    <div class="brand">
+      MaskForge 3D
+      <span class="badge">H2D 320mm</span>
+    </div>
+    <div id="dims">178 × 222 × 116 mm • 5cm Nose Pocket</div>
+  </div>
+
+  <aside id="sidebar">
+    <div class="scroll-area">
+      <div class="section-title">Presets</div>
+      <div class="preset-grid">
+        <button class="pill-btn" id="presetDad">"Dad" Mask</button>
+        <button class="pill-btn" id="presetDnd">D&D War Mask</button>
+        <button class="pill-btn" id="presetPauldron">Pauldron</button>
+        <button class="pill-btn" id="presetBracer">Forearm Bracer</button>
+        <button class="pill-btn random-btn" id="randomBtn">Randomize Sculpt</button>
+      </div>
+
+      <details class="drawer" open>
+        <summary>Fit & 5cm Nose Clearance</summary>
+        <div class="drawer-body">
+          <div class="ctrl">
+            <label>Width <span class="val" id="v-width">178 mm</span></label>
+            <input type="range" id="width" min="110" max="240" value="178" />
+          </div>
+          <div class="ctrl">
+            <label>Height <span class="val" id="v-height">222 mm</span></label>
+            <input type="range" id="height" min="140" max="310" value="222" />
+          </div>
+          <div class="ctrl">
+            <label>Wrap Curvature <span class="val" id="v-curve">82 deg</span></label>
+            <input type="range" id="curve" min="35" max="155" value="82" />
+          </div>
+          <div class="ctrl">
+            <label>Nose Pocket Depth <span class="val" id="v-noseDepth">46 mm</span></label>
+            <input type="range" id="noseDepth" min="0" max="60" value="46" />
+          </div>
+          <div class="ctrl">
+            <label>Wall Thickness <span class="val" id="v-thick">3.6 mm</span></label>
+            <input type="range" id="thick" min="2.0" max="5.6" step="0.4" value="3.6" />
+          </div>
+        </div>
+      </details>
+
+      <details class="drawer" open>
+        <summary>"Dad" Sculpt & Rims</summary>
+        <div class="drawer-body">
+          <div class="ctrl">
+            <label>Eye Cutout Radius <span class="val" id="v-eyeSize">20 mm</span></label>
+            <input type="range" id="eyeSize" min="0" max="34" value="20" />
+          </div>
+          <div class="ctrl">
+            <label>Face Rim Thickness <span class="val" id="v-rimWidth">3.2 mm</span></label>
+            <input type="range" id="rimWidth" min="1.2" max="7.0" step="0.2" value="3.2" />
+          </div>
+          <div class="ctrl">
+            <label>Face Rim Lift (Z) <span class="val" id="v-rimLift">4.2 mm</span></label>
+            <input type="range" id="rimLift" min="1.6" max="8.0" step="0.2" value="4.2" />
+          </div>
+          <div class="ctrl">
+            <label>Forehead Swirl Depth <span class="val" id="v-brow">14 mm</span></label>
+            <input type="range" id="brow" min="0" max="30" value="14" />
+          </div>
+          <div class="ctrl">
+            <label>Mouth Width <span class="val" id="v-grinW">118 mm</span></label>
+            <input type="range" id="grinW" min="0" max="155" value="118" />
+          </div>
+          <div class="ctrl">
+            <label>Mouth Height <span class="val" id="v-grinH">42 mm</span></label>
+            <input type="range" id="grinH" min="20" max="68" value="42" />
+          </div>
+          <div class="ctrl">
+            <label>Wood Grain Depth <span class="val" id="v-grain">0.4 mm</span></label>
+            <input type="range" id="grain" min="0" max="4.0" step="0.2" value="0.4" />
+          </div>
+        </div>
+      </details>
+
+      <details class="drawer" open>
+        <summary>Strap Loops (Ear Rims)</summary>
+        <div class="drawer-body">
+          <div class="ctrl">
+            <label>Loop Radius <span class="val" id="v-strapSize">6.5 mm</span></label>
+            <input type="range" id="strapSize" min="3.5" max="14.0" step="0.5" value="6.5" />
+          </div>
+          <div class="ctrl">
+            <label>Loop Tube Thickness <span class="val" id="v-strapTube">2.2 mm</span></label>
+            <input type="range" id="strapTube" min="1.2" max="4.0" step="0.2" value="2.2" />
+          </div>
+          <div class="ctrl">
+            <label>Distance Between Loops <span class="val" id="v-strapGap">56 mm</span></label>
+            <input type="range" id="strapGap" min="18" max="130" step="2" value="56" />
+          </div>
+          <div class="ctrl">
+            <label>Loop Vertical Shift <span class="val" id="v-strapY">+16 mm</span></label>
+            <input type="range" id="strapY" min="-40" max="65" step="1" value="16" />
+          </div>
+          <div class="ctrl">
+            <label>Loop Back Setback <span class="val" id="v-strapZ">2 mm</span></label>
+            <input type="range" id="strapZ" min="-10" max="20" step="1" value="2" />
+          </div>
+        </div>
+      </details>
+
+      <details class="drawer">
+        <summary>H2D Print & Armor Options</summary>
+        <div class="drawer-body">
+          <div class="control-card">
+            <span>Auto-Tilt 32° (Back Supports)</span>
+            <input type="checkbox" class="checkbox-lg accent-pink" id="autoTilt" checked />
+          </div>
+          <div class="control-card">
+            <span>Pink Flower & Cyan Lip Rims</span>
+            <input type="checkbox" class="checkbox-lg accent-slate" id="showInserts" checked />
+          </div>
+          <div class="control-card">
+            <span>See-Through Flower Centers</span>
+            <input type="checkbox" class="checkbox-lg accent-green" id="showPupils" checked />
+          </div>
+          <div class="control-card">
+            <span>Interior Headband Loops</span>
+            <input type="checkbox" class="checkbox-lg accent-pink" id="straps" checked />
+          </div>
+          <div class="control-card">
+            <span>D&D Crown Horns</span>
+            <input type="checkbox" class="checkbox-lg accent-pink" id="horns" />
+          </div>
+          <div class="control-card">
+            <span>D&D Armor Rivets</span>
+            <input type="checkbox" class="checkbox-lg accent-pink" id="rivets" />
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="footer">
+      <div class="breeze-row">
+        <span>Bambu Lab H2D (0.4 mm Nozzle)</span>
+        <span>Manifold Checked</span>
+      </div>
+      <div class="recipe-grid">
+        <button class="pill-btn btn-sm" id="exportBaseBtn">1. Shell STL</button>
+        <button class="pill-btn btn-sm" id="exportTeethBtn">2. Lip STL</button>
+        <button class="pill-btn btn-sm" id="exportEyesBtn">3. Rims STL</button>
+        <button class="pill-btn btn-sm" id="exportPupilsBtn">4. Centers STL</button>
+      </div>
+      <div class="export-grid">
+        <button class="primary-btn" id="export3mfBtn">Download .3MF</button>
+        <button class="stl-btn" id="exportAllStlBtn">All 4 .STLs</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="hint">H2D 320×320 mm Plate • Left-drag: Orbit • Right-drag: Pan • Scroll: Zoom</div>
+  <div class="toast" id="toast">Exported!</div>
+
+  <script src="../shared/jszip.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -4,3 +4,9 @@ diceforge/failures/app.js
 diceforge/failures/dice-geometry.js
 diceforge/failures/exporters.js
 diceforge/failures/index.html
+failure-chimeraforge/app.js
+failure-chimeraforge/index.html
+failure-chimeraforge/marching-cubes.js
+failure-chimeraforge/sculpts.js
+failure-chimeraforge/styles.css
+failure-chimeraforge/ui.js
